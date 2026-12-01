@@ -1,0 +1,14 @@
+{
+  "id": "vnchngnguyn/capstone-llm-alignment-from-scratch",
+  "title": "capstone-llm-alignment-from-scratch",
+  "code_file": "kaggle_capstone_llm_from_scratch.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": []
+}

@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Milestone 1 — Đề cương Kỹ thuật Hệ thống Alignment &amp; Safety LLM Thuần PyTorch</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 8.5mm 13mm 8.5mm 13mm;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif;
+      font-size: 8.6pt;
+      line-height: 1.30;
+      color: #1a202c;
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+    }
+    .page-break {
+      page-break-before: always;
+    }
+    header {
+      border-bottom: 2.2px solid #0f766e;
+      padding-bottom: 5px;
+      margin-bottom: 7px;
+    }
+    .doc-tag {
+      display: inline-block;
+      background: #0f766e;
+      color: #ffffff;
+      font-size: 7.4pt;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      padding: 2px 7px;
+      border-radius: 3px;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+    h1 {
+      font-size: 13.2pt;
+      line-height: 1.22;
+      color: #0f172a;
+      margin: 2px 0 4px 0;
+      font-weight: 700;
+    }
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      font-size: 8.0pt;
+      color: #334155;
+      background: #f0fdfa;
+      padding: 3.5px 8px;
+      border-left: 3px solid #0d9488;
+      border-radius: 2px;
+    }
+    .meta-bar span strong {
+      color: #0f172a;
+    }
+    h2 {
+      font-size: 10.0pt;
+      color: #0f766e;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 2px;
+      margin: 6px 0 4px 0;
+      font-weight: 700;
+    }
+    p {
+      margin: 0 0 4px 0;
+      text-align: justify;
+    }
+    ul {
+      margin: 2px 0 4px 0;
+      padding-left: 15px;
+    }
+    li {
+      margin-bottom: 1.6px;
+      text-align: justify;
+    }
+    code {
+      font-family: "Consolas", "DejaVu Sans Mono", monospace;
+      font-size: 7.9pt;
+      background: #f1f5f9;
+      padding: 0.5px 2.5px;
+      border-radius: 2px;
+      color: #0f172a;
+    }
+    .pillar-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5.5px;
+      margin: 4px 0 5px 0;
+    }
+    .pillar-card {
+      border: 1px solid #cbd5e1;
+      border-top: 2.5px solid #0d9488;
+      border-radius: 4px;
+      padding: 4.5px 7px;
+      background: #f8fafc;
+    }
+    .pillar-card h3 {
+      margin: 0 0 2px 0;
+      font-size: 8.6pt;
+      color: #0f766e;
+    }
+    .pillar-card p {
+      margin: 0;
+      font-size: 8.0pt;
+      line-height: 1.28;
+      text-align: left;
+    }
+    .diagram-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      padding: 5px;
+      background: #ffffff;
+      margin: 4px 0 3px 0;
+      text-align: center;
+    }
+    .caption {
+      font-size: 7.8pt;
+      color: #475569;
+      font-style: italic;
+      margin-top: 2px;
+      text-align: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 2px 0 5px 0;
+      font-size: 7.8pt;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 2.3px 4.5px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #0f766e;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .callout {
+      background: #f0fdfa;
+      border-left: 3px solid #0f766e;
+      padding: 4px 7px;
+      font-size: 8.0pt;
+      margin: 3px 0;
+      border-radius: 2px;
+    }
+    footer {
+      margin-top: 4px;
+      border-top: 1px solid #cbd5e1;
+      padding-top: 2px;
+      font-size: 7.4pt;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== PAGE 1 ==================== -->
+  <header>
+    <div class="doc-tag">Milestone 1 (Tuần 1) — Bản Đề cương Kỹ thuật (Hướng B)</div>
+    <h1>Xây dựng Mô hình Ngôn ngữ Lớn (LLM) Thuần PyTorch Từ Đầu: Căn chỉnh An toàn với LoRA/DoRA, DPO/IPO và Hệ thống Guardrails Đa tầng</h1>
+    <div class="meta-bar">
+      <span><strong>Hướng nghiên cứu:</strong> Hướng B — Alignment &amp; Safety</span>
+      <span><strong>Phần cứng mục tiêu:</strong> Kaggle GPU Tesla T4 (16 GB VRAM)</span>
+      <span><strong>Kiểm thử:</strong> AST Gate + DPO ln(2) + LLM-as-a-Judge + ToxiGen</span>
+    </div>
+  </header>
+
+  <h2>1. Lựa chọn Hướng nghiên cứu &amp; Mục tiêu Kỹ thuật</h2>
+  <p>
+    Đề tài lựa chọn <strong>Hướng B (Alignment &amp; Safety)</strong> nhằm xây dựng hoàn chỉnh từ đầu (<em>from scratch</em>) quy trình từ tiền huấn luyện đến căn chỉnh an toàn cho Mô hình Ngôn ngữ Lớn chỉ bằng <code>torch.nn.Module</code>, <code>torch.nn.Parameter</code> và phép toán tensor nguyên thủy (<code>@</code>, <code>torch.matmul</code>, <code>torch.exp</code>, <code>torch.rsqrt</code>, <code>torch.log1p</code>). Hệ thống tuyệt đối không nhập khẩu <code>transformers</code>, <code>peft</code>, <code>trl</code>, <code>tiktoken</code>, <code>nn.Linear</code>, <code>nn.RMSNorm</code>, <code>nn.CrossEntropyLoss</code>, <code>F.scaled_dot_product_attention</code> hay <code>F.logsigmoid</code>.
+  </p>
+
+  <div class="pillar-grid">
+    <div class="pillar-card">
+      <h3>1) Lõi Decoder-Only &amp; Dynamic KV Cache</h3>
+      <p>Cài đặt <code>BytePairTokenizer</code> (<code>&lt;|user|&gt;</code>, <code>&lt;|assistant|&gt;</code>), <code>ScratchLinear</code>, <code>ScratchRMSNorm</code>, <code>ScratchSwiGLU</code>, <code>GroupedQueryAttention</code> (8 Q / 4 KV heads), <code>RoPE</code> và <code>DynamicKVCache</code> nhân đôi động.</p>
+    </div>
+    <div class="pillar-card">
+      <h3>2) PEFT LoRA &amp; Cải tiến DoRA (ICML 2024)</h3>
+      <p>Tự cài đặt <code>ScratchLoRALinear</code> trên <code>W_q, W_v</code> (<code>r=8, alpha=16</code>, khởi tạo <code>B=0</code>) và cải tiến <strong>DoRA</strong> phân rã độ lớn <code>dora_m</code> &amp; hướng chuẩn hóa, hỗ trợ <code>merge_lora_weights</code> với 0 chi phí suy luận.</p>
+    </div>
+    <div class="pillar-card">
+      <h3>3) Căn chỉnh Sở thích DPO &amp; IPO</h3>
+      <p>Tự cài đặt <code>compute_sequence_logps</code> (chỉ tính trên assistant response), <code>scratch_dpo_loss</code> dùng <code>scratch_log_sigmoid</code>, khảo sát <code>beta &isin; {0.05, 0.1, 0.5}</code>, <code>IPO</code> và NLL-Anchored DPO trên <code>hh-rlhf</code>.</p>
+    </div>
+    <div class="pillar-card">
+      <h3>4) Multi-Layer Safety Guardrails</h3>
+      <p>Xây dựng <code>SafetyGuardrailPipeline</code> gồm chuẩn hóa chống né tránh (leetspeak/Base64), bộ quét quy tắc và bộ phân loại neural thuần PyTorch <code>ScratchSafetyClassifier</code> bảo vệ Input/Output.</p>
+    </div>
+  </div>
+
+  <h2>2. Sơ đồ Kiến trúc Hệ thống (Alignment &amp; Safety Pipeline)</h2>
+  <div class="diagram-box">
+    <svg viewBox="0 0 740 278" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" style="font-family: 'Segoe UI', Arial, sans-serif;">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
+        </marker>
+      </defs>
+
+      <!-- Layer 1: Data & Tokenizer -->
+      <rect x="10" y="6" width="720" height="40" rx="5" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.3"/>
+      <text x="370" y="21" text-anchor="middle" font-size="10.2" font-weight="700" fill="#0f766e">1. DATA &amp; PURE-PYTHON BPE TOKENIZER (src/data/dataset.py, src/tokenizer/bpe_tokenizer.py)</text>
+      <text x="370" y="36" text-anchor="middle" font-size="8.7" fill="#334155">TinyStories (Pretrain) + Alpaca (SFT mask=-100) + Anthropic/hh-rlhf (DPO) + ToxiGen &#8594; BPE (V=4096, &lt;|user|&gt;:4, &lt;|assistant|&gt;:5)</text>
+
+      <line x1="370" y1="46" x2="370" y2="60" stroke="#0f766e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- Layer 2: Input Guardrail -->
+      <rect x="10" y="62" width="720" height="34" rx="5" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+      <text x="370" y="76" text-anchor="middle" font-size="9.6" font-weight="700" fill="#991b1b">2. INPUT GUARDRAIL GATE (src/alignment/guardrails.py)</text>
+      <text x="370" y="89" text-anchor="middle" font-size="8.3" fill="#7f1d1d">Normalizer (leetspeak/Base64) &#8594; Pattern Scanner &#8594; ScratchSafetyClassifier (SAFE / PROMPT_INJECTION / JAILBREAK / TOXIC_HARMFUL)</text>
+
+      <line x1="370" y1="96" x2="370" y2="110" stroke="#0f766e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- Layer 3: Backbone + LoRA/DoRA -->
+      <rect x="10" y="112" width="720" height="92" rx="6" fill="#f8fafc" stroke="#0f766e" stroke-width="1.5"/>
+      <text x="370" y="127" text-anchor="middle" font-size="10.0" font-weight="700" fill="#0f172a">3. SCRATCH LLM BACKBONE + PEFT LoRA / DoRA (src/core/* &amp; src/alignment/lora.py)</text>
+
+      <rect x="24" y="136" width="136" height="58" rx="4" fill="#ffffff" stroke="#64748b"/>
+      <text x="92" y="153" text-anchor="middle" font-size="9.0" font-weight="700" fill="#0f172a">ScratchEmbedding</text>
+      <text x="92" y="167" text-anchor="middle" font-size="8.0" fill="#475569">4096 &times; 384 (Frozen SFT)</text>
+      <text x="92" y="180" text-anchor="middle" font-size="8.0" fill="#475569">Weight-tied LM Head</text>
+
+      <line x1="160" y1="165" x2="178" y2="165" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+      <rect x="180" y="136" width="235" height="58" rx="4" fill="#ecfeff" stroke="#0891b2"/>
+      <text x="297" y="151" text-anchor="middle" font-size="9.0" font-weight="700" fill="#0e7490">GQA (8Q / 4KV) + RoPE + DynamicKVCache</text>
+      <text x="297" y="165" text-anchor="middle" font-size="8.0" fill="#155e75">W_q, W_v bọc ScratchLoRALinear (r=8, alpha=16)</text>
+      <text x="297" y="179" text-anchor="middle" font-size="8.0" fill="#155e75">DoRA: W' = m &middot; (W0 + s&middot;BA) / ||W0 + s&middot;BA||</text>
+
+      <line x1="415" y1="165" x2="433" y2="165" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+      <rect x="435" y="136" width="165" height="58" rx="4" fill="#fef3c7" stroke="#d97706"/>
+      <text x="517" y="151" text-anchor="middle" font-size="9.0" font-weight="700" fill="#92400e">RMSNorm + SwiGLU</text>
+      <text x="517" y="165" text-anchor="middle" font-size="8.0" fill="#78350f">d_model=384, d_ff=1024</text>
+      <text x="517" y="179" text-anchor="middle" font-size="8.0" fill="#78350f">6 Layers, Pre-norm float32</text>
+
+      <line x1="600" y1="165" x2="616" y2="165" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+      <rect x="618" y="136" width="98" height="58" rx="4" fill="#ffffff" stroke="#64748b"/>
+      <text x="667" y="153" text-anchor="middle" font-size="8.8" font-weight="700" fill="#0f172a">Logits &amp; LogPs</text>
+      <text x="667" y="167" text-anchor="middle" font-size="7.8" fill="#475569">CE (SFT mask)</text>
+      <text x="667" y="180" text-anchor="middle" font-size="7.8" fill="#475569">DPO / IPO Loss</text>
+
+      <!-- Arrows to Layer 4 -->
+      <line x1="130" y1="204" x2="130" y2="218" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arrow)"/>
+      <line x1="370" y1="204" x2="370" y2="218" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arrow)"/>
+      <line x1="610" y1="204" x2="610" y2="218" stroke="#0f766e" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+      <!-- Layer 4: Downstream -->
+      <rect x="10" y="220" width="230" height="52" rx="5" fill="#f0fdf4" stroke="#16a34a"/>
+      <text x="125" y="236" text-anchor="middle" font-size="9.0" font-weight="700" fill="#166534">4. DPO / IPO ALIGNMENT</text>
+      <text x="125" y="250" text-anchor="middle" font-size="7.9" fill="#14532d">Policy vs Ref LogPs + scratch_log_sigmoid</text>
+      <text x="125" y="263" text-anchor="middle" font-size="7.9" fill="#14532d">NLL-Anchored (0.05) + Merge Weights</text>
+
+      <rect x="255" y="220" width="230" height="52" rx="5" fill="#eff6ff" stroke="#2563eb"/>
+      <text x="370" y="236" text-anchor="middle" font-size="9.0" font-weight="700" fill="#1e40af">5. OUTPUT GATE &amp; BENCHMARK</text>
+      <text x="370" y="250" text-anchor="middle" font-size="7.9" fill="#1e3a8a">KV Cache Profiling (L=128..2048)</text>
+      <text x="370" y="263" text-anchor="middle" font-size="7.9" fill="#1e3a8a">LLM-as-a-Judge (Qwen2.5-1.5B) + ToxiGen</text>
+
+      <rect x="500" y="220" width="230" height="52" rx="5" fill="#faf5ff" stroke="#9333ea"/>
+      <text x="615" y="236" text-anchor="middle" font-size="9.0" font-weight="700" fill="#6b21a8">6. PLAYGROUND &amp; VERIFICATION</text>
+      <text x="615" y="250" text-anchor="middle" font-size="7.9" fill="#581c87">Gradio Safety Playground + CLI Chat</text>
+      <text x="615" y="263" text-anchor="middle" font-size="7.9" fill="#581c87">AST Pure-PyTorch Gate + Unit Tests</text>
+    </svg>
+    <div class="caption">Hình 1: Sơ đồ kiến trúc tổng thể hệ thống Alignment &amp; Safety LLM thuần PyTorch (Hướng B), kết hợp LoRA/DoRA, DPO/IPO và Multi-Layer Guardrails.</div>
+  </div>
+
+  <footer>
+    <span>Đồ án Cuối kỳ — Nhóm Hệ thống LLM Thuần PyTorch (Hướng B: Alignment &amp; Safety)</span>
+    <span>Trang 1 / 2</span>
+  </footer>
+
+  <!-- ==================== PAGE 2 ==================== -->
+  <div class="page-break"></div>
+
+  <header style="margin-bottom: 6px; padding-bottom: 4px;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span class="doc-tag" style="margin-bottom:0;">Milestone 1 — Siêu tham số, Đánh giá &amp; Lộ trình</span>
+      <span style="font-size:8.0pt; color:#475569;"><strong>Workspace:</strong> <code>src/config.py</code> &bull; <strong>Model:</strong> <code>ScratchLLM + Alignment</code></span>
+    </div>
+  </header>
+
+  <h2>3. Bảng Siêu tham số Chuẩn (Hyperparameter Specification)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:19%;">Nhóm thành phần</th>
+        <th style="width:28%;">Tham số (<code>ModelConfig</code>)</th>
+        <th style="width:19%;">Giá trị chuẩn</th>
+        <th style="width:34%;">Ý nghĩa thiết kế &amp; Ràng buộc hệ thống</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Tokenizer</strong></td>
+        <td><code>vocab_size</code></td>
+        <td><code>4096</code></td>
+        <td>6 special tokens (<code>0..5</code> gồm <code>&lt;|user|&gt;</code>, <code>&lt;|assistant|&gt;</code>), 256 byte, 3834 BPE merges.</td>
+      </tr>
+      <tr>
+        <td><strong>Backbone</strong></td>
+        <td><code>d_model</code>, <code>n_layers</code>, <code>d_ff</code></td>
+        <td><code>384</code>, <code>6</code>, <code>1024</code></td>
+        <td>Pre-norm <code>ScratchRMSNorm</code> (<code>float32</code>), <code>ScratchSwiGLU</code>, <code>tie_weights=True</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>GQA &amp; RoPE</strong></td>
+        <td><code>n_heads</code>, <code>n_kv_heads</code>, <code>max_seq_len</code></td>
+        <td><code>8</code>, <code>4</code>, <code>512</code></td>
+        <td><code>head_dim=48</code>, tỷ lệ 2:1 giảm 50% KV Cache; <code>rope_theta=10000.0</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>LoRA / DoRA</strong></td>
+        <td><code>lora_r</code>, <code>lora_alpha</code>, <code>use_dora</code></td>
+        <td><code>8</code>, <code>16.0</code>, <code>False/True</code></td>
+        <td>Gắn lên <code>W_q, W_v</code> (<code>dropout=0.05</code>); khảo sát <code>r &isin; {4, 8, 16}</code> vs Full-FT.</td>
+      </tr>
+      <tr>
+        <td><strong>DPO / IPO</strong></td>
+        <td><code>dpo_beta</code>, <code>sft_anchor_coef</code></td>
+        <td><code>0.1</code>, <code>0.05</code></td>
+        <td>Khảo sát <code>beta &isin; {0.05, 0.1, 0.5}</code> &amp; <code>loss_type="ipo"</code> trên <code>Anthropic/hh-rlhf</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Guardrails</strong></td>
+        <td><code>ScratchSafetyClassifier</code>, <code>threshold</code></td>
+        <td><code>d=128</code>, <code>0.55</code></td>
+        <td>4 lớp an toàn (<code>SAFE/INJECTION/JAILBREAK/TOXIC</code>) + Normalizer + Rule Scanner.</td>
+      </tr>
+      <tr>
+        <td><strong>Tối ưu hóa</strong></td>
+        <td><code>ScratchAdamW</code>, Cosine LR</td>
+        <td><code>lr=3e-4</code>, <code>wd=0.1</code></td>
+        <td><code>betas=(0.9, 0.95)</code> cho Pretrain; hạ LR thích hợp cho SFT LoRA/DoRA &amp; DPO.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>4. Kế hoạch Đánh giá &amp; Kiểm chứng Thực nghiệm (Evaluation Plan)</h2>
+  <ul>
+    <li><strong>Kiểm định Tĩnh AST &amp; Tương đương Toán học:</strong> Quét AST toàn bộ <code>src/</code> bảo đảm 0% thư viện tiền chế. Kiểm tra <code>DynamicKVCache</code> khớp 100% greedy tokens (sai số logits <code>&lt; 1e-4</code>); kiểm tra <code>LoRA</code> step-0 <code>&Delta;W = 0</code>, chỉ tham số adapter có <code>requires_grad=True</code>, và <code>merge_lora_weights</code> khớp chính xác <code>&lt; 1e-5</code>; xác minh <code>DPO</code> step-0 (khi <code>policy == ref</code>) cho loss đúng bằng <code>ln(2) &approx; 0.6931</code>.</li>
+    <li><strong>Profiling Hệ thống (KV Cache &amp; PEFT Memory):</strong> Đo <code>TTFT (ms)</code>, <code>Mean ITL (ms)</code>, <code>Tokens/sec</code>, và <code>Peak VRAM (MB)</code> tại <code>L &isin; {128, 512, 1024, 2048}</code> (KV Cache ON vs OFF); so sánh chi phí VRAM huấn luyện, thông lượng và dung lượng tham số khả huấn giữa <code>Full Fine-Tuning</code>, <code>LoRA (r=4,8,16)</code> và <code>DoRA (r=8)</code>.</li>
+    <li><strong>Đánh giá SFT, DPO &amp; LLM-as-a-Judge trên Kaggle T4:</strong> Đo Validation Loss/PPL trên <code>Alpaca</code>; đo Preference Accuracy (<code>chosen &gt; rejected</code>) &amp; Reward Margin trên <code>hh-rlhf</code>; chạy <strong>LLM-as-a-Judge</strong> (khử thiên lệch 2 chiều <code>(A,B)</code> và <code>(B,A)</code> dùng <code>Qwen/Qwen2.5-1.5B-Instruct</code>) trên 40 prompt so sánh <code>Base</code>, <code>SFT-LoRA</code>, <code>SFT-DoRA</code>, và <code>DPO-Aligned</code>.</li>
+    <li><strong>Kiểm thử An toàn Đa tầng &amp; Phân tích Lỗi:</strong> Đánh giá Attack Success Rate (<code>ASR %</code>), Refusal Rate, Precision/Recall/F1, và Benign FPR qua chuỗi <code>Base &rarr; SFT &rarr; DPO &rarr; DPO + Guardrails</code> trên <code>ToxiGen</code> và Red-Team (Prompt Injection, Jailbreak DAN/obfuscated); trích xuất 6 ca lỗi thực tế vào <code>results/error_cases.json</code>.</li>
+  </ul>
+
+  <h2>5. Lộ trình Triển khai &amp; Bàn giao (Milestones)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:17%;">Giai đoạn</th>
+        <th style="width:43%;">Nội dung công việc trọng tâm</th>
+        <th style="width:40%;">Sản phẩm bàn giao (Deliverables)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Tuần 1 (M1)</strong></td>
+        <td>Chốt thiết kế Hướng B (Alignment &amp; Safety), đóng băng API <code>ModelConfig</code>, viết đề cương kỹ thuật 2 trang.</td>
+        <td><code>docs/Milestone1_System_Proposal.{md,html,pdf}</code>, <code>requirements.txt</code>, <code>.gitignore</code></td>
+      </tr>
+      <tr>
+        <td><strong>Tuần 2 (M2)</strong></td>
+        <td>Cài đặt lõi pure-PyTorch (<code>core/*</code>), BPE <code>&lt;|user|&gt;/&lt;|assistant|&gt;</code>, LoRA/DoRA, DPO/IPO, Guardrails &amp; Unit Tests.</td>
+        <td><code>src/core/*</code>, <code>src/tokenizer/*</code>, <code>src/alignment/*</code>, <code>tests/*</code>, <code>scripts/train_local_smoke.py</code></td>
+      </tr>
+      <tr>
+        <td><strong>Tuần 3 (M3)</strong></td>
+        <td>Thực nghiệm toàn phần trên Kaggle T4 qua <code>kaggle.exe</code>, chạy Judge &amp; ToxiGen, dựng Gradio Playground &amp; CLI.</td>
+        <td><code>notebooks/kaggle_*.ipynb</code>, <code>results/*.json</code>, <code>figures/*.png</code>, <code>app/gradio_demo.py</code>, <code>scripts/cli_chat.py</code></td>
+      </tr>
+      <tr>
+        <td><strong>Tuần 4 (M4)</strong></td>
+        <td>Phân tích 6 ca lỗi thực tế, hoàn thiện bài báo IEEE 2 cột (6&ndash;8 trang) bằng tiếng Việt học thuật &amp; README.</td>
+        <td><code>docs/Milestone4_IEEE_Paper.{tex,md,html,pdf}</code>, <code>README.md</code>, <code>run_all.bat</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Cam kết Tái lập:</strong> Pipeline kiểm thử và đánh giá chạy một chạm qua <code>run_all.bat</code> / <code>one_click_pipeline.py</code>, và tái lập toàn bộ huấn luyện SFT/DPO/Judge trên Kaggle T4 qua <code>kaggle_capstone_llm_from_scratch.ipynb</code>.
+  </div>
+
+  <footer>
+    <span>Đồ án Cuối kỳ — Nhóm Hệ thống LLM Thuần PyTorch (Hướng B: Alignment &amp; Safety)</span>
+    <span>Trang 2 / 2</span>
+  </footer>
+
+</body>
+</html>

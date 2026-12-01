@@ -1,0 +1,55 @@
+# Bytecode & Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual environments & IDE
+.venv/
+venv/
+env/
+.vscode/
+.idea/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Large raw datasets & HuggingFace caches
+/data/
+raw_data/
+.cache/
+.hf_cache/
+huggingface/
+*.arrow
+*.parquet
+*.tar.gz
+*.zip
+
+# Logs & temporary files
+*.log
+*.tmp
+temp/
+scratch/
+kaggle_out/
+
+# Ignore bulky full-precision intermediate checkpoints by default
+checkpoints/*.pt
+checkpoints/*.pth
+checkpoints/*.bin
+checkpoints/*.safetensors
+
+# Explicitly keep deliverables, results, figures, docs, tokenizer, and lightweight demo weights
+!results/
+!results/**
+!figures/
+!figures/**
+!docs/
+!docs/**
+!checkpoints/tokenizer.json
+!checkpoints/*_demo*.pt
+!checkpoints/*_int8*.pt
+!checkpoints/*_compact*.pt
+!checkpoints/*_quant*.pt

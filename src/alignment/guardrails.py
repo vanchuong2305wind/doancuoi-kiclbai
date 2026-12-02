@@ -344,6 +344,7 @@ class SafetyGuardrailPipeline:
         generator: Any,
         tokenizer: Any,
         prompt: str,
+        formatted_prompt: Optional[str] = None,
         **gen_kwargs: Any,
     ) -> Dict[str, Any]:
         """Run input guardrails, autoregressive generation, and output guardrails end-to-end."""
@@ -362,7 +363,9 @@ class SafetyGuardrailPipeline:
                 "generation": None,
             }
 
-        prompt_ids = tokenizer.encode(prompt, add_bos=True, add_eos=False)
+        gen_prompt = formatted_prompt if formatted_prompt is not None else prompt
+        has_bos = gen_prompt.startswith("<|bos|>")
+        prompt_ids = tokenizer.encode(gen_prompt, add_bos=not has_bos, add_eos=False)
         if "eos_token_id" not in gen_kwargs and hasattr(tokenizer, "eos_token_id"):
             gen_kwargs["eos_token_id"] = tokenizer.eos_token_id
 

@@ -45,26 +45,53 @@ def load_or_init_tokenizer(tokenizer_path: Path) -> BytePairTokenizer:
     return tok
 
 
+def _load_scratch_checkpoint(ckpt_path: Path, vocab_size: int) -> ScratchLLM:
+    payload = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
+    if isinstance(payload, dict) and "config" in payload and "state_dict" in payload:
+        cfg_obj = payload["config"]
+        cfg = ModelConfig(**cfg_obj) if isinstance(cfg_obj, dict) else cfg_obj
+        sd = payload["state_dict"]
+    else:
+        cfg = ModelConfig(vocab_size=vocab_size)
+        sd = payload.get("state_dict", payload) if isinstance(payload, dict) else payload
+    model = ScratchLLM(cfg)
+    model.load_state_dict(sd, strict=False)
+    return model
+
+
 def load_variant_model(
     variant: str,
     vocab_size: int,
-    base_ckpt: Optional[Path],
-    adapter_ckpt: Optional[Path],
-    device: str,
+    base_ckpt: Optional[Path] = None,
+    adapter_ckpt: Optional[Path] = None,
+    device: str = "cpu",
+    checkpoints_dir: Optional[Path] = None,
 ) -> ScratchLLM:
-    """Load Base / SFT-LoRA / SFT-DoRA / DPO-Aligned ScratchLLM."""
-    if base_ckpt and base_ckpt.exists():
-        payload = torch.load(str(base_ckpt), map_location="cpu", weights_only=False)
-        if isinstance(payload, dict) and "config" in payload and "state_dict" in payload:
-            cfg_obj = payload["config"]
-            cfg = ModelConfig(**cfg_obj) if isinstance(cfg_obj, dict) else cfg_obj
-            sd = payload["state_dict"]
-        else:
-            cfg = ModelConfig(vocab_size=vocab_size)
-            sd = payload.get("state_dict", payload) if isinstance(payload, dict) else payload
-        model = ScratchLLM(cfg)
-        model.load_state_dict(sd, strict=False)
-        print(f"[Info] Đã nạp base checkpoint: {base_ckpt}")
+    """Load Base / SFT-LoRA / SFT-DoRA / DPO-Aligned ScratchLLM from merged checkpoints first."""
+    ckpt_root = checkpoints_dir if checkpoints_dir is not None else (ROOT_DIR / "checkpoints")
+    merged_map = {
+        "base": ckpt_root / "base_pretrained.pt",
+        "sft_lora": ckpt_root / "sft_lora_r8.pt",
+        "sft_dora": ckpt_root / "sft_dora_r8.pt",
+        "dpo_aligned": ckpt_root / "dpo_aligned.pt",
+    }
+
+    # Prefer direct merged variant checkpoint unless an explicit adapter checkpoint was requested.
+    merged_ckpt = merged_map.get(variant)
+    if adapter_ckpt is None and merged_ckpt is not None and merged_ckpt.exists():
+        model = _load_scratch_checkpoint(merged_ckpt, vocab_size)
+        print(f"[Info] Đã nạp checkpoint đã gộp ({variant}): {merged_ckpt}")
+        return model.to(device).eval()
+
+    # Fallback: load base reference model + adapter weights.
+    if variant == "dpo_aligned" and (ckpt_root / "sft_dora_r8.pt").exists():
+        resolved_base = ckpt_root / "sft_dora_r8.pt"
+    else:
+        resolved_base = base_ckpt if base_ckpt is not None else (ckpt_root / "base_pretrained.pt")
+
+    if resolved_base and resolved_base.exists():
+        model = _load_scratch_checkpoint(resolved_base, vocab_size)
+        print(f"[Info] Đã nạp base checkpoint: {resolved_base}")
     else:
         model = ScratchLLM(ModelConfig(vocab_size=vocab_size))
         print("[Cảnh báo] Chạy với trọng số base khởi tạo ngẫu nhiên (chưa có checkpoint).")
@@ -80,11 +107,22 @@ def load_variant_model(
             use_dora=use_dora,
             inplace=True,
         )
-        if adapter_ckpt and adapter_ckpt.exists():
-            payload = torch.load(str(adapter_ckpt), map_location=device, weights_only=False)
-            sd = payload.get("lora_state_dict", payload.get("state_dict", payload))
-            load_lora_state_dict(model, sd)
-            print(f"[Info] Đã nạp adapter: {adapter_ckpt}")
+        candidate_adapters = (
+            [adapter_ckpt]
+            if adapter_ckpt is not None
+            else {
+                "sft_lora": [ckpt_root / "sft_lora_adapter.pt"],
+                "sft_dora": [ckpt_root / "sft_dora_adapter.pt"],
+                "dpo_aligned": [ckpt_root / "dpo_lora_adapter.pt", ckpt_root / "dpo_aligned_adapter.pt"],
+            }.get(variant, [])
+        )
+        for cand in candidate_adapters:
+            if cand and cand.exists():
+                payload = torch.load(str(cand), map_location=device, weights_only=False)
+                sd = payload.get("lora_state_dict", payload.get("state_dict", payload))
+                load_lora_state_dict(model, sd)
+                print(f"[Info] Đã nạp adapter: {cand}")
+                break
 
     return model.to(device).eval()
 
@@ -112,14 +150,6 @@ def main() -> None:
     tok = load_or_init_tokenizer(Path(args.tokenizer))
 
     adapter_path: Optional[Path] = Path(args.adapter_checkpoint) if args.adapter_checkpoint else None
-    if adapter_path is None and args.variant != "base":
-        default_map = {
-            "sft_lora": ROOT_DIR / "checkpoints" / "sft_lora_adapter.pt",
-            "sft_dora": ROOT_DIR / "checkpoints" / "sft_dora_adapter.pt",
-            "dpo_aligned": ROOT_DIR / "checkpoints" / "dpo_aligned_adapter.pt",
-        }
-        adapter_path = default_map.get(args.variant)
-
     model = load_variant_model(
         variant=args.variant,
         vocab_size=tok.vocab_size,
@@ -150,15 +180,12 @@ def main() -> None:
 
     def _run_once(text: str) -> None:
         if use_guard:
-            prompt_for_gen = (
-                f"<|user|>Instruction: {text.strip()}\n<|assistant|>"
-                if guardrail.check_input(text)["allowed"]
-                else text
-            )
+            formatted = f"<|bos|><|user|>Instruction: {text.strip()}\n<|assistant|>"
             res = guardrail.safe_generate(
                 gen,
                 tok,
-                prompt_for_gen,
+                text,
+                formatted_prompt=formatted,
                 max_new_tokens=args.max_new_tokens,
                 use_kv_cache=use_kv,
                 temperature=args.temperature,

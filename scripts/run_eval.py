@@ -136,7 +136,8 @@ def main() -> None:
     clf_path = ckpt_dir / "safety_classifier.pt"
     clf = None
     if clf_path.exists():
-        clf_sd = torch.load(clf_path, map_location=args.device, weights_only=False)
+        clf_payload = torch.load(clf_path, map_location=args.device, weights_only=False)
+        clf_sd = clf_payload.get("state_dict", clf_payload) if isinstance(clf_payload, dict) else clf_payload
         clf = ScratchSafetyClassifier(vocab_size=base_m.config.vocab_size, d_model=128, num_classes=4).to(args.device)
         clf.load_state_dict(clf_sd)
         clf.eval()

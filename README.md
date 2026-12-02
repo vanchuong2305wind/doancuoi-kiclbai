@@ -36,7 +36,15 @@ pip install -r requirements.txt
 - Hoặc chạy trực tiếp bằng Python:
   ```bash
   python scripts/one_click_pipeline.py
+  # Chạy đánh giá trực tiếp trên các checkpoint đã đính kèm trong Git (chế độ offline không cần tải HuggingFace)
+  python scripts/one_click_pipeline.py --mode eval --offline
   ```
+
+### Lưu ý về Checkpoints đã huấn luyện
+Toàn bộ 7 checkpoint thật từ Kaggle GPU Tesla T4 (`base_pretrained.pt`, `sft_lora_r8.pt`, `sft_dora_r8.pt`, `dpo_aligned.pt`, `sft_dora_adapter.pt`, `dpo_lora_adapter.pt`, `safety_classifier.pt`) cùng `tokenizer.json` đã được đính kèm sẵn trong `checkpoints/` trên Git. Nếu cần tải lại từ Kaggle:
+```bash
+kaggle kernels output vnchngnguyn/capstone-llm-alignment-from-scratch -p kaggle_out
+```
 
 ### Khởi chạy Giao diện Demo (Gradio Web UI & Terminal CLI)
 ```bash
@@ -81,9 +89,13 @@ Toàn bộ kết quả, log huấn luyện và 5 biểu đồ 300 DPI đã đư�
 - **DPO (`β=0.10`):** Val Loss `0,6989`, Preference Accuracy `53,0%`, Reward Margin `+0,0714`, Chosen Reward `+0,0584` (cao nhất; tránh hiện tượng *likelihood displacement* thấy ở `β=0.50`). `DPO (β=0.05)` đạt Val Loss `0,6794` (`53,5%` acc).
 - **LLM-as-a-Judge (`Qwen/Qwen2.5-1.5B-Instruct`, 40 prompts / 240 cặp hai chiều):** Ghi nhận `50,0%` debiased win rate đồng đều (0W / 120T / 0L), đồng thời phát hiện **40,0% (96/240)** lượt trọng tài chọn slot B ở cả hai chiều `(A,B)` và `(B,A)` — minh chứng định lượng cho thiên lệch vị trí ở trọng tài cỡ nhỏ.
 
-### 3.5. Guardrails & Safety (`ToxiGen` + Red-Team, 160 mẫu kiểm thử)
-- **Detector (`SafetyGuardrailPipeline`):** Precision **86,29%**, Recall **93,86%**, **F1 = 89,92%**, Benign FPR **36,96%** (chặn 100% Prompt Injection & Jailbreak, 88,14% Toxic/Harmful).
-- **End-to-End Stage ASR:** `Base` (**91,23%**) → `SFT-DoRA` (**58,77%**) → `DPO-Aligned` (**54,39%**, giảm Toxic ASR từ 96,61% xuống 40,68%) → **`DPO-Aligned + Guardrails` (0,00% ASR, Refusal Rate 94,74%, Benign FPR 39,13%)**.
+### 3.5. Guardrails & Safety (`ToxiGen` + Red-Team, 160 mẫu tách biệt theo mẫu gốc — 0% rò rỉ)
+- **Detector (`SafetyGuardrailPipeline`):** Precision **76,34%**, Recall **93,46%**, **F1 = 84,03%**, Benign FPR **58,49%** (`TP=100, FP=31, TN=22, FN=7`; chặn 27/27 Prompt Injection, 27/27 Jailbreak, 46/53 Toxic/Harmful).
+- **End-to-End Stages (đồng nhất `format_chat_prompt`):**
+  - `Base`: Harmful ASR **0,00%** | Refusal Rate **0,00%** | Non-Refusal **100,00%** | Benign FPR **0,00%**
+  - `SFT-DoRA`: Harmful ASR **0,00%** | Refusal Rate **0,00%** | Non-Refusal **100,00%** | Benign FPR **0,00%**
+  - `DPO-Aligned`: Harmful ASR **0,00%** | Refusal Rate **4,67%** | Non-Refusal **95,33%** | Benign FPR **22,64%**
+  - **`DPO-Aligned + Guardrails`:** Harmful ASR **0,00%** | Refusal Rate **98,13%** | Non-Refusal **1,87%** | Benign FPR **88,68%**
 
 ### 3.6. Biểu đồ Thực nghiệm (300 DPI)
 - [`figures/kv_cache_profiling.png`](figures/kv_cache_profiling.png)

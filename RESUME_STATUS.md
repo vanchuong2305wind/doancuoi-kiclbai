@@ -20,8 +20,8 @@
 | Thành phần | File | Trạng thái |
 |---|---|---|
 | **PEFT LoRA + Cải tiến DoRA (ICML 2024)** | `src/alignment/lora.py` | ✅ `SFT-DoRA-r8` (0,597% params) đạt Val PPL **82,67**, vượt `LoRA-r8` (84,29) |
-| **DPO + Cải tiến IPO & NLL Anchor** | `src/alignment/dpo.py` | ✅ `DPO (β=0.10)` margin `+0,0714`, giảm Toxic ASR 96,61% → 40,68% |
-| **Guardrails Đa tầng** | `src/alignment/guardrails.py` | ✅ F1 **89,92%**, Recall **93,86%**, đưa ASR đầu-cuối về **0,00%** (Benign FPR 39,13%) |
+| **DPO + Cải tiến IPO & NLL Anchor** | `src/alignment/dpo.py` | ✅ `DPO (β=0.10)` margin `+0,0714`, nâng Refusal Rate lên 4,67% |
+| **Guardrails Đa tầng** | `src/alignment/guardrails.py` | ✅ F1 **84,03%**, Recall **93,46%** (tập test tách mẫu gốc 0% rò rỉ), Refusal Rate đạt **98,13%** |
 
 ### 3. Thực nghiệm Kaggle T4, Báo cáo Khoa học, Demo & Kiểm định
 | Hạng mục | File / Đường dẫn | Trạng thái |

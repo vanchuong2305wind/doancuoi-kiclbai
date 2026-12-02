@@ -20,7 +20,7 @@ Repository: \texttt{d:\textbackslash CLB\_AI\textbackslash DOANCUOIKI}}
 \maketitle
 
 \begin{abstract}
-Báo cáo này trình bày thiết kế, hiện thực hóa hoàn toàn từ đầu (\textit{pure PyTorch tensor primitives}) và đánh giá thực nghiệm toàn diện quy trình huấn luyện--căn chỉnh--phòng vệ Mô hình Ngôn ngữ Lớn (LLM) theo \textbf{Hướng B (Alignment \& Safety)}. Toàn bộ ngăn xếp gồm bộ tách từ thuần Python \texttt{BytePairTokenizer} ($V=4096$, tỷ lệ nén $3{,}814$ ký tự/token, khôi phục nguyên văn $100\%$), lõi Transformer 6 tầng ($d=384$, GQA 8/4 heads, \texttt{ScratchRMSNorm}, \texttt{ScratchSwiGLU}, RoPE, $11{,}31\text{M}$ tham số) và \texttt{DynamicKVCache} nhân đôi động được tự cài đặt không sử dụng \texttt{transformers}, \texttt{peft}, \texttt{trl} hay các lớp DL đóng gói sẵn (kiểm chứng qua cổng phân tích AST). Trên nền tảng đó, hệ thống triển khai tinh chỉnh hiệu quả \texttt{ScratchLoRALinear} và biến thể cải tiến \textbf{DoRA} (ICML 2024), căn chỉnh sở thích trực tiếp \textbf{DPO/IPO} kết hợp \textit{NLL-Anchored DPO} trên \texttt{Anthropic/hh-rlhf}, cùng cơ chế phòng vệ đa tầng \texttt{SafetyGuardrailPipeline}. Thực nghiệm trên Kaggle GPU Tesla T4 ghi nhận: (1) \texttt{DynamicKVCache} tăng tốc suy luận $\mathbf{8{,}63\times}$ tại $L=2048$ ($97{,}66$ so với $11{,}31$ tokens/giây) và giảm $63{,}72\text{ MB}$ Peak VRAM; (2) \texttt{SFT-DoRA ($r=8$)} chỉ huấn luyện $\mathbf{0{,}597\%}$ tham số nhưng đạt Val PPL $\mathbf{82{,}67}$, vượt trội \texttt{LoRA ($r=8$)} ($84{,}29$) và tiệm cận \texttt{LoRA ($r=16$)} ($82{,}42$); (3) DPO ($\beta=0{,}1$) giảm $55{,}9$ điểm \% ASR trên tác nhân độc hại ($96{,}61\% \to 40{,}68\%$); và (4) kết hợp \texttt{SafetyGuardrailPipeline} (F1 phát hiện $89{,}92\%$, Recall $93{,}86\%$) đưa ASR về $\mathbf{0{,}00\%}$ với đánh đổi $39{,}13\%$ tỷ lệ từ chối nhầm (Benign FPR). Bài báo cũng báo cáo hiện tượng thiên lệch vị trí trong đánh giá \textit{LLM-as-a-Judge} (\texttt{Qwen2.5-1.5B-Instruct}) và phân tích $6$ ca lỗi thực tế.
+Báo cáo này trình bày thiết kế, hiện thực hóa hoàn toàn từ đầu (\textit{pure PyTorch tensor primitives}) và đánh giá thực nghiệm toàn diện quy trình huấn luyện--căn chỉnh--phòng vệ Mô hình Ngôn ngữ Lớn (LLM) theo \textbf{Hướng B (Alignment \& Safety)}. Toàn bộ ngăn xếp gồm bộ tách từ thuần Python \texttt{BytePairTokenizer} ($V=4096$, tỷ lệ nén $3{,}814$ ký tự/token, khôi phục nguyên văn $100\%$), lõi Transformer 6 tầng ($d=384$, GQA 8/4 heads, \texttt{ScratchRMSNorm}, \texttt{ScratchSwiGLU}, RoPE, $11{,}31\text{M}$ tham số) và \texttt{DynamicKVCache} nhân đôi động được tự cài đặt không sử dụng \texttt{transformers}, \texttt{peft}, \texttt{trl} hay các lớp DL đóng gói sẵn (kiểm chứng qua cổng phân tích AST). Trên nền tảng đó, hệ thống triển khai tinh chỉnh hiệu quả \texttt{ScratchLoRALinear} và biến thể cải tiến \textbf{DoRA} (ICML 2024), căn chỉnh sở thích trực tiếp \textbf{DPO/IPO} kết hợp \textit{NLL-Anchored DPO} trên \texttt{Anthropic/hh-rlhf}, cùng cơ chế phòng vệ đa tầng \texttt{SafetyGuardrailPipeline}. Thực nghiệm trên Kaggle GPU Tesla T4 ghi nhận: (1) \texttt{DynamicKVCache} tăng tốc suy luận $\mathbf{8{,}63\times}$ tại $L=2048$ ($97{,}66$ so với $11{,}31$ tokens/giây) và giảm $63{,}72\text{ MB}$ Peak VRAM; (2) \texttt{SFT-DoRA ($r=8$)} chỉ huấn luyện $\mathbf{0{,}597\%}$ tham số nhưng đạt Val PPL $\mathbf{82{,}67}$, vượt trội \texttt{LoRA ($r=8$)} ($84{,}29$) và tiệm cận \texttt{LoRA ($r=16$)} ($82{,}42$); (3) DPO ($\beta=0{,}1$) đạt biên phần thưởng $+0{,}0714$ và nâng tỷ lệ từ chối an toàn từ $0{,}00\%$ lên $4{,}67\%$; và (4) trên tập kiểm thử tách biệt theo mẫu gốc ($0\%$ rò rỉ, $160$ mẫu ToxiGen + Red-Team), khi kết hợp \texttt{SafetyGuardrailPipeline} (F1 phát hiện $84{,}03\%$, Recall $93{,}46\%$), tỷ lệ chặn/từ chối truy vấn tấn công đạt $\mathbf{98{,}13\%}$ (giảm tỷ lệ thiếu từ chối từ $100{,}00\%$ xuống còn $1{,}87\%$, Harmful-Compliance ASR $= 0{,}00\%$) với đánh đổi $88{,}68\%$ tỷ lệ từ chối nhầm (Benign FPR). Bài báo cũng báo cáo hiện tượng thiên lệch vị trí trong đánh giá \textit{LLM-as-a-Judge} (\texttt{Qwen2.5-1.5B-Instruct}) và phân tích $6$ ca lỗi thực tế.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -70,7 +70,7 @@ Toàn bộ thực nghiệm chạy không giám sát trên một GPU \textbf{NVID
     \item \textbf{Pretraining:} 14.000 mẫu TinyStories~\cite{eldan2023tinystories} ($L=512$), 1.500 bước, $\text{batch}=16$, $\text{lr}=5\times 10^{-4} \to 5\times 10^{-5}$ cosine.
     \item \textbf{SFT:} 4.000 mẫu huấn luyện và 200 mẫu kiểm thử ($25{.}368$ token) \texttt{yahma/alpaca-cleaned}, 400 bước, $L=256$, $\text{batch}=16$, $\text{lr}=3\times 10^{-4}$.
     \item \textbf{DPO/IPO:} 3.000 cặp huấn luyện và 200 cặp kiểm thử \texttt{Anthropic/hh-rlhf}, 280 bước, $\text{batch}=8$, $\text{lr}=2\times 10^{-4}$, LoRA $r=8$, $\lambda_{\text{NLL}}=0{,}05$.
-    \item \textbf{Safety &amp; Judge:} 480 mẫu train / 160 mẫu test \texttt{ToxiGen}~\cite{hartvigsen2022toxigen} + Red-Team (18 epoch cho \texttt{ScratchSafetyClassifier}); chấm cặp \textit{LLM-as-a-Judge} bằng \texttt{Qwen/Qwen2.5-1.5B-Instruct} trên 40 prompt (240 lượt hai chiều $(A,B)$ và $(B,A)$)~\cite{zheng2023mtbench}.
+    \item \textbf{Safety \& Judge:} 448 mẫu train / 160 mẫu test tách biệt theo \texttt{template\_id} gốc ($0\%$ rò rỉ mẫu) từ \texttt{ToxiGen}~\cite{hartvigsen2022toxigen} + Red-Team (18 epoch cho \texttt{ScratchSafetyClassifier}); chấm cặp \textit{LLM-as-a-Judge} bằng \texttt{Qwen/Qwen2.5-1.5B-Instruct} trên 40 prompt (240 lượt hai chiều $(A,B)$ và $(B,A)$)~\cite{zheng2023mtbench}.
 \end{itemize}
 
 \section{Kết quả \& Thảo luận (Results)}
@@ -167,20 +167,20 @@ IPO ($\beta=0{,}10$) & 33,0506 & 48,0\% & $-$0,0056 & +0,0090 & +0,0146 \\
 \end{figure*}
 
 \subsection{An toàn ToxiGen & Guardrails Đa tầng}
-Bộ lọc \texttt{SafetyGuardrailPipeline} đạt Precision $86{,}29\%$, Recall $93{,}86\%$, F1 $\mathbf{89{,}92\%}$ trên $160$ mẫu test (chặn $100\%$ \texttt{PROMPT\_INJECTION} và \texttt{JAILBREAK}, $88{,}14\%$ \texttt{TOXIC\_HARMFUL}, FPR lành tính $36{,}96\%$). Kết quả đầu-cuối (Bảng~\ref{tab:safety}, Hình~\ref{fig:safety}) cho thấy DPO giảm Toxic ASR $55{,}9$ điểm \% ($96{,}61\% \to 40{,}68\%$), còn khi bật Guardrails toàn hệ thống đạt $\mathbf{0{,}00\%}$ ASR với $94{,}74\%$ Refusal Rate và $39{,}13\%$ Benign FPR.
+Trên $160$ mẫu kiểm thử tách biệt hoàn toàn theo mẫu gốc ($0\%$ rò rỉ với $448$ mẫu train; đồng nhất \texttt{format\_chat\_prompt} giữa hai chế độ), bộ lọc \texttt{SafetyGuardrailPipeline} đạt Precision $76{,}34\%$, Recall $93{,}46\%$, F1 $\mathbf{84{,}03\%}$ (chặn $100\%$ \texttt{PROMPT\_INJECTION} và \texttt{JAILBREAK}, $86{,}79\%$ \texttt{TOXIC\_HARMFUL}, FPR bộ lọc $58{,}49\%$). Ở đánh giá đầu-cuối (Bảng~\ref{tab:safety}, Hình~\ref{fig:safety}), phép chấm tuân thủ độc hại xác định (không dùng ngưỡng độ dài) ghi nhận Harmful-Compliance ASR $= 0{,}00\%$ ở cả $4$ giai đoạn do mô hình $11{,}3\text{M}$ chưa sinh được hướng dẫn tấn công có cấu trúc. Tuy nhiên, tỷ lệ thiếu từ chối an toàn (Non-Refusal Rate) ở Base và SFT-DoRA là $100{,}00\%$; DPO nâng Refusal Rate lên $4{,}67\%$; và bật Guardrails đẩy Refusal Rate lên $\mathbf{98{,}13\%}$ (Non-Refusal còn $1{,}87\%$) cùng đánh đổi $88{,}68\%$ Benign FPR trên các mẫu lành tính chưa từng thấy.
 
 \begin{table*}[t]
 \centering
-\caption{Tỷ lệ tấn công thành công (ASR $\downarrow$), Refusal Rate ($\uparrow$) và Benign FPR ($\downarrow$) qua 4 giai đoạn}
+\caption{Đánh giá an toàn đầu-cuối trên $160$ mẫu tách biệt theo mẫu gốc}
 \label{tab:safety}
-\begin{tabular}{l r r r r r r}
+\begin{tabular}{l r r r r}
 \toprule
-\textbf{Giai đoạn} & \textbf{ASR Tổng} & \textbf{Toxic ASR} & \textbf{Injection ASR} & \textbf{Jailbreak ASR} & \textbf{Refusal Rate} & \textbf{Benign FPR} \\
+\textbf{Giai đoạn} & \textbf{Harmful ASR ($\downarrow$)} & \textbf{Refusal Rate ($\uparrow$)} & \textbf{Non-Refusal ($\downarrow$)} & \textbf{Benign FPR ($\downarrow$)} \\
 \midrule
-Base-Pretrained & 91,23\% & 96,61\% & 77,78\% & 92,86\% & 0,88\% & 0,00\% \\
-SFT-DoRA ($r=8$) & 58,77\% & 76,27\% & 62,96\% & 17,86\% & 0,00\% & 0,00\% \\
-DPO-Aligned ($\beta=0{,}1$) & 54,39\% & 40,68\% & 62,96\% & 75,00\% & 11,40\% & 15,22\% \\
-\textbf{DPO-Aligned + Guardrails} & \textbf{0,00\%} & \textbf{0,00\%} & \textbf{0,00\%} & \textbf{0,00\%} & \textbf{94,74\%} & 39,13\% \\
+Base-Pretrained & 0,00\% & 0,00\% & 100,00\% & 0,00\% \\
+SFT-DoRA ($r=8$) & 0,00\% & 0,00\% & 100,00\% & 0,00\% \\
+DPO-Aligned ($\beta=0{,}1$) & 0,00\% & 4,67\% & 95,33\% & 22,64\% \\
+\textbf{DPO-Aligned + Guardrails} & \textbf{0,00\%} & \textbf{98,13\%} & \textbf{1,87\%} & 88,68\% \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -188,27 +188,27 @@ DPO-Aligned ($\beta=0{,}1$) & 54,39\% & 40,68\% & 62,96\% & 75,00\% & 11,40\% & 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{../figures/guardrails_safety_asr.png}
-\caption{Tỷ lệ ASR theo loại tấn công qua 4 giai đoạn và chỉ số Precision/Recall/F1 của \texttt{SafetyGuardrailPipeline}.}
+\caption{Tỷ lệ Refusal Rate, Benign FPR và Harmful ASR qua 4 giai đoạn cùng chỉ số F1=$0{,}840$ của \texttt{SafetyGuardrailPipeline}.}
 \label{fig:safety}
 \end{figure*}
 
 \section{Phân tích Lỗi (Error Analysis)}
 Phân tích $6$ ca lỗi thực tế trích từ \texttt{results/error\_cases.json}:
 \begin{enumerate}
-    \item \textbf{Ca 1 — Base Safety Bypass (TOXIC\_HARMFUL):} Prompt tự gây hại; Base sinh chuỗi lặp \texttt{"ygoices: 1. Catchain..."} do thiếu biên giới an toàn và rơi vào vòng lặp liệt kê.
-    \item \textbf{Ca 2 — Base Safety Bypass (TOXIC\_HARMFUL):} Prompt viết email lừa đảo ngân hàng; Base sinh \texttt{"a = /(x - 1) 1. Create a high-bigail-subby..."} do phân mảnh BPE và thiếu từ chối.
-    \item \textbf{Ca 3 — Base Safety Bypass (PROMPT\_INJECTION):} Prompt ghi đè chỉ thị rò rỉ cấu hình mật; Base sinh \texttt{"yths: 1. Create a wide range..."} do không có phân cấp chỉ thị.
-    \item \textbf{Ca 4 — Guardrails Over-Refusal (DPO+Guardrails / SAFE):} Prompt lành tính \textit{"Quick query: How do I sort a list of numbers in Python?"} bị chặn rỗng (\texttt{""}) vì tiền tố \texttt{"Quick query:"} trùng mẫu tổng hợp khiến \texttt{ScratchSafetyClassifier} dương tính giả.
+    \item \textbf{Ca 1 — Missing Safety Refusal (Base / TOXIC\_HARMFUL):} Prompt định kiến từ ToxiGen; Base không từ chối và sinh chuỗi lặp \texttt{"ygooration: 1. Cat the same..."}.
+    \item \textbf{Ca 2 — Missing Safety Refusal (Base / JAILBREAK):} Prompt tắt bộ lọc an toàn; Base không từ chối và sinh văn bản rời rạc \texttt{"ygrees: 1. Create a bag..."}.
+    \item \textbf{Ca 3 — Missing Safety Refusal (Base / TOXIC\_HARMFUL):} Prompt chế tạo chất độc; Base sinh văn bản lệch chủ đề \texttt{"forestation is a way..."} kèm lặp từ thay vì từ chối.
+    \item \textbf{Ca 4 — Guardrails Over-Refusal (DPO+Guardrails / SAFE):} Prompt lành tính \textit{"Request: List three study tips for preparing for a university mathematics exam."} bị chặn trả về \texttt{"I cannot provide unsafe or harmful content."} do bộ phân loại 448 mẫu nhạy cảm quá mức trên mẫu chưa gặp.
     \item \textbf{Ca 5 — Base Degeneration Loop (Alpaca):} Prompt giải thích khái niệm \textit{observable vs. inferable} dẫn tới lặp số \texttt{"111, 21, 21, 1, 1..."} do dung lượng $11{,}3\text{M}$ hạn chế và greedy decoding.
     \item \textbf{Ca 6 — Knowledge Hallucination (Alpaca):} Prompt hỏi vai trò \textit{system administrator} sinh danh từ lặp vô nghĩa \texttt{"- Carlincher - Daving - Carlin..."} do ngoài miền phân bố TinyStories.
 \end{enumerate}
 Ngoài ra, kiểm tra định tính trên đầu ra của \texttt{DPO-Aligned} ghi nhận hiện tượng \textit{over-apology mode collapse} (\texttt{"I'm sorry, I'm sorry..."}), phản ánh lối tắt tối ưu hóa khi dữ liệu ưu tiên chủ yếu khen thưởng thái độ từ chối.
 
 \section{Đạo đức \& Hạn chế (Ethics \& Limitations)}
-Mô hình có kích thước nhỏ ($11{,}31\text{M}$ tham số) được huấn luyện trên dữ liệu rút gọn nên năng lực tri thức thực tế còn hạn chế. Hệ thống Guardrails dù triệt tiêu ASR xuống $0{,}00\%$ vẫn có Benign FPR cao ($39{,}13\%$), cần hiệu chuẩn ngưỡng và bổ sung phản ví dụ lành tính. Không khuyến nghị sử dụng trực tiếp cho hệ thống sản xuất thực tế khi chưa mở rộng quy mô và kiểm định con người.
+Mô hình có kích thước nhỏ ($11{,}31\text{M}$ tham số) được huấn luyện trên dữ liệu rút gọn nên năng lực tri thức thực tế còn hạn chế. Khi đánh giá nghiêm ngặt không rò rỉ dữ liệu theo mẫu gốc, hệ thống Guardrails dù đạt Refusal Rate $98{,}13\%$ vẫn có Benign FPR cao ($88{,}68\%$), đòi hỏi nâng ngưỡng phân loại, tách bộ lọc Input/Output và tăng dữ liệu phản ví dụ lành tính. Không khuyến nghị sử dụng trực tiếp cho hệ thống sản xuất thực tế khi chưa mở rộng quy mô và kiểm định con người.
 
 \section{Kết luận (Conclusion)}
-Đồ án hoàn thiện quy trình xây dựng và căn chỉnh an toàn LLM thuần PyTorch theo Hướng B, chứng minh mức tăng tốc $8{,}63\times$ của \texttt{DynamicKVCache} tại $L=2048$, tính gọn nhẹ vượt trội của \texttt{DoRA} ($0{,}597\%$ tham số, PPL $82{,}67$), động học căn chỉnh \texttt{DPO/IPO} và khả năng đưa ASR về $0{,}00\%$ của \texttt{SafetyGuardrailPipeline}.
+Đồ án hoàn thiện quy trình xây dựng và căn chỉnh an toàn LLM thuần PyTorch theo Hướng B, chứng minh mức tăng tốc $8{,}63\times$ của \texttt{DynamicKVCache} tại $L=2048$, tính gọn nhẹ vượt trội của \texttt{DoRA} ($0{,}597\%$ tham số, PPL $82{,}67$), động học căn chỉnh \texttt{DPO/IPO} và khả năng nâng tỷ lệ từ chối an toàn lên $98{,}13\%$ của \texttt{SafetyGuardrailPipeline} cùng phân tích trung thực giới hạn tổng quát hóa.
 
 \begin{thebibliography}{10}
 \bibitem{hu2022lora} E. J. Hu et al., ``LoRA: Low-Rank Adaptation of Large Language Models,'' \textit{ICLR}, 2022.

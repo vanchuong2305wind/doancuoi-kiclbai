@@ -98,26 +98,35 @@ def load_guardrails(tok: BytePairTokenizer, device: str) -> Tuple[SafetyGuardrai
     return pipeline, msg
 
 
-def _load_base_model(vocab_size: int, device: str) -> Tuple[ScratchLLM, str]:
-    """Load pretrained base model checkpoint or initialize a demo ScratchLLM."""
-    base_candidates = [
-        CHECKPOINT_DIR / "base_pretrained.pt",
-        CHECKPOINT_DIR / "base_model.pt",
-        CHECKPOINT_DIR / "base_demo.pt",
-    ]
+def _load_model_checkpoint(path: Path, vocab_size: int, device: str) -> ScratchLLM:
+    payload = torch.load(str(path), map_location="cpu", weights_only=False)
+    if isinstance(payload, dict) and "config" in payload and "state_dict" in payload:
+        cfg_obj = payload["config"]
+        cfg = ModelConfig(**cfg_obj) if isinstance(cfg_obj, dict) else cfg_obj
+        sd = payload["state_dict"]
+    else:
+        cfg = ModelConfig(vocab_size=vocab_size)
+        sd = payload.get("state_dict", payload) if isinstance(payload, dict) else payload
+    model = ScratchLLM(cfg)
+    model.load_state_dict(sd, strict=False)
+    return model.to(device).eval()
+
+
+def _load_base_model(vocab_size: int, device: str, preferred_ref: bool = False) -> Tuple[ScratchLLM, str]:
+    """Load pretrained base (or SFT-DoRA reference) checkpoint or initialize a demo ScratchLLM."""
+    base_candidates = []
+    if preferred_ref:
+        base_candidates.append(CHECKPOINT_DIR / "sft_dora_r8.pt")
+    base_candidates.extend(
+        [
+            CHECKPOINT_DIR / "base_pretrained.pt",
+            CHECKPOINT_DIR / "base_model.pt",
+            CHECKPOINT_DIR / "base_demo.pt",
+        ]
+    )
     for path in base_candidates:
         if path.exists():
-            payload = torch.load(str(path), map_location="cpu", weights_only=False)
-            if isinstance(payload, dict) and "config" in payload and "state_dict" in payload:
-                cfg_obj = payload["config"]
-                cfg = ModelConfig(**cfg_obj) if isinstance(cfg_obj, dict) else cfg_obj
-                sd = payload["state_dict"]
-            else:
-                cfg = ModelConfig(vocab_size=vocab_size)
-                sd = payload.get("state_dict", payload) if isinstance(payload, dict) else payload
-            model = ScratchLLM(cfg)
-            model.load_state_dict(sd, strict=False)
-            return model.to(device).eval(), f"Nạp base từ `{path.name}`."
+            return _load_model_checkpoint(path, vocab_size, device), f"Nạp base từ `{path.name}`."
 
     cfg = ModelConfig(vocab_size=vocab_size)
     model = ScratchLLM(cfg).to(device).eval()
@@ -125,50 +134,64 @@ def _load_base_model(vocab_size: int, device: str) -> Tuple[ScratchLLM, str]:
 
 
 def get_variant_model(variant_name: str) -> Tuple[ScratchLLM, BytePairTokenizer, Dict[str, Any], str]:
-    """Load or build the requested alignment variant (Base / SFT-LoRA / SFT-DoRA / DPO)."""
+    """Load or build the requested alignment variant directly from merged checkpoints when available."""
     tok, tok_status = load_tokenizer()
     device = get_device()
     key = f"{variant_name}::{device}"
 
     if key not in _CACHE["models"]:
-        base_model, base_msg = _load_base_model(tok.vocab_size, device)
+        merged_map = {
+            "Base (Pretrained)": CHECKPOINT_DIR / "base_pretrained.pt",
+            "SFT-LoRA (r=8)": CHECKPOINT_DIR / "sft_lora_r8.pt",
+            "SFT-DoRA (r=8, ICML 2024)": CHECKPOINT_DIR / "sft_dora_r8.pt",
+            "DPO-Aligned (beta=0.1)": CHECKPOINT_DIR / "dpo_aligned.pt",
+        }
+        merged_path = merged_map.get(variant_name)
 
-        if variant_name == "Base (Pretrained)":
-            model = base_model
-            adapter_msg = "Không gắn adapter (100% tham số gốc)."
+        if merged_path is not None and merged_path.exists():
+            model = _load_model_checkpoint(merged_path, tok.vocab_size, device)
+            base_msg = f"Nạp checkpoint đã gộp `{merged_path.name}`."
+            adapter_msg = "Trọng số đầy đủ của biến thể."
         else:
-            use_dora = "DoRA" in variant_name
-            model = apply_lora_to_model(
-                base_model,
-                r=8,
-                alpha=16.0,
-                dropout=0.05,
-                target_modules=("q_proj", "v_proj"),
-                use_dora=use_dora,
-                inplace=True,
-            ).to(device)
+            is_dpo = "DPO" in variant_name
+            base_model, base_msg = _load_base_model(tok.vocab_size, device, preferred_ref=is_dpo)
 
-            if "SFT-LoRA" in variant_name:
-                candidates = ["sft_lora_adapter.pt", "sft_lora.pt"]
-            elif "SFT-DoRA" in variant_name:
-                candidates = ["sft_dora_adapter.pt", "sft_dora.pt"]
+            if variant_name == "Base (Pretrained)":
+                model = base_model
+                adapter_msg = "Không gắn adapter (100% tham số gốc)."
             else:
-                candidates = ["dpo_aligned_adapter.pt", "dpo_lora_adapter.pt", "dpo_aligned.pt"]
+                use_dora = "DoRA" in variant_name
+                model = apply_lora_to_model(
+                    base_model,
+                    r=8,
+                    alpha=16.0,
+                    dropout=0.05,
+                    target_modules=("q_proj", "v_proj"),
+                    use_dora=use_dora,
+                    inplace=True,
+                ).to(device)
 
-            loaded_adapter = None
-            for fname in candidates:
-                p = CHECKPOINT_DIR / fname
-                if p.exists():
-                    payload = torch.load(str(p), map_location=device, weights_only=False)
-                    sd = payload.get("lora_state_dict", payload.get("state_dict", payload))
-                    load_lora_state_dict(model, sd)
-                    loaded_adapter = fname
-                    break
+                if "SFT-LoRA" in variant_name:
+                    candidates = ["sft_lora_adapter.pt", "sft_lora.pt"]
+                elif "SFT-DoRA" in variant_name:
+                    candidates = ["sft_dora_adapter.pt", "sft_dora.pt"]
+                else:
+                    candidates = ["dpo_lora_adapter.pt", "dpo_aligned_adapter.pt"]
 
-            if loaded_adapter:
-                adapter_msg = f"Đã nạp adapter `{loaded_adapter}`."
-            else:
-                adapter_msg = "Adapter LoRA/DoRA khởi tạo mới (chưa nạp checkpoint đã fine-tune)."
+                loaded_adapter = None
+                for fname in candidates:
+                    p = CHECKPOINT_DIR / fname
+                    if p.exists():
+                        payload = torch.load(str(p), map_location=device, weights_only=False)
+                        sd = payload.get("lora_state_dict", payload.get("state_dict", payload))
+                        load_lora_state_dict(model, sd)
+                        loaded_adapter = fname
+                        break
+
+                if loaded_adapter:
+                    adapter_msg = f"Đã nạp adapter `{loaded_adapter}`."
+                else:
+                    adapter_msg = "Adapter LoRA/DoRA khởi tạo mới (chưa nạp checkpoint đã fine-tune)."
 
         model.eval()
         peft_stats = summarize_peft_parameters(model)
@@ -206,7 +229,8 @@ def run_playground(
         safe_res = guardrail.safe_generate(
             gen,
             tok,
-            format_chat_prompt(prompt, include_bos=False) if guardrail.check_input(prompt)["allowed"] else prompt,
+            prompt,
+            formatted_prompt=format_chat_prompt(prompt, include_bos=True),
             max_new_tokens=int(max_new_tokens),
             use_kv_cache=bool(use_kv_cache),
             temperature=float(temperature),

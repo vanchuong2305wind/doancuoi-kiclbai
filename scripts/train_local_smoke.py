@@ -144,8 +144,8 @@ def run_smoke(save_outputs: bool = False) -> dict:
     alpaca_val = generate_synthetic_alpaca(num_samples=12, seed=99)
     hh_train = generate_synthetic_hh_rlhf(num_samples=16, seed=42)
     hh_val = generate_synthetic_hh_rlhf(num_samples=8, seed=99)
-    safety_train = generate_synthetic_safety_dataset(num_samples=48, seed=42)
-    safety_eval = generate_synthetic_safety_dataset(num_samples=24, seed=77)
+    safety_train = generate_synthetic_safety_dataset(num_samples=48, seed=42, split="train")
+    safety_eval = generate_synthetic_safety_dataset(num_samples=24, seed=77, split="validation")
 
     corpus = pretrain_texts + [f"{r['instruction']} {r['output']}" for r in alpaca_train] + [s["text"] for s in safety_train]
     tokenizer = BytePairTokenizer()

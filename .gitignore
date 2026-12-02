@@ -49,6 +49,13 @@ checkpoints/*.safetensors
 !docs/
 !docs/**
 !checkpoints/tokenizer.json
+!checkpoints/base_pretrained.pt
+!checkpoints/sft_lora_r8.pt
+!checkpoints/sft_dora_r8.pt
+!checkpoints/dpo_aligned.pt
+!checkpoints/safety_classifier.pt
+!checkpoints/sft_dora_adapter.pt
+!checkpoints/dpo_lora_adapter.pt
 !checkpoints/*_demo*.pt
 !checkpoints/*_int8*.pt
 !checkpoints/*_compact*.pt

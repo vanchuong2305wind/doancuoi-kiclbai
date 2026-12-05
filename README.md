@@ -110,3 +110,5 @@ Toàn bộ kết quả, log huấn luyện và 5 biểu đồ 300 DPI đã đư�
 
 - **Milestone 1 (Đề cương Kỹ thuật — 2 trang):** [`docs/Milestone1_System_Proposal.pdf`](docs/Milestone1_System_Proposal.pdf) | [`docs/Milestone1_System_Proposal.md`](docs/Milestone1_System_Proposal.md)
 - **Milestone 4 (Bài báo Khoa học Chuẩn IEEE 2 Cột — 6 trang):** [`docs/Milestone4_IEEE_Paper.pdf`](docs/Milestone4_IEEE_Paper.pdf) | [`docs/Milestone4_IEEE_Paper.tex`](docs/Milestone4_IEEE_Paper.tex) | [`docs/Milestone4_IEEE_Paper.md`](docs/Milestone4_IEEE_Paper.md)
+#   d o a n c u o i - k i c l b a i  
+ 

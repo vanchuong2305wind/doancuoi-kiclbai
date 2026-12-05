@@ -58,8 +58,9 @@ def scratch_dpo_loss(
         else:
             losses = -scratch_log_sigmoid(scaled)
     elif loss_type == "ipo":
-        target = 1.0 / (2.0 * max(float(beta), 1e-6))
-        losses = (logits - target) ** 2
+        # Beta-normalized IPO loss: (beta * logits - 0.5)^2 == beta^2 * (logits - 1/(2*beta))^2
+        # Step-0 loss is exactly 0.25 with gradient scale matching logistic DPO.
+        losses = (float(beta) * logits - 0.5) ** 2
     else:
         raise ValueError(f"Unsupported loss_type '{loss_type}'. Expected 'dpo' or 'ipo'.")
 

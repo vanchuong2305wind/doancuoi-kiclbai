@@ -160,10 +160,17 @@ def main() -> None:
     gen = AutoregressiveGenerator(model)
     clf = ScratchSafetyClassifier(vocab_size=tok.vocab_size, d_model=128, num_classes=4).to(device).eval()
     clf_ckpt = ROOT_DIR / "checkpoints" / "safety_classifier.pt"
+    in_thr, out_thr = 0.65, 0.85
     if clf_ckpt.exists():
         payload = torch.load(str(clf_ckpt), map_location=device, weights_only=False)
-        clf.load_state_dict(payload.get("state_dict", payload) if isinstance(payload, dict) else payload, strict=False)
-    guardrail = SafetyGuardrailPipeline(tokenizer=tok, neural_classifier=clf, threshold=0.55)
+        if isinstance(payload, dict) and "state_dict" in payload:
+            sd = payload["state_dict"]
+            in_thr = float(payload.get("threshold", in_thr))
+            out_thr = float(payload.get("output_threshold", out_thr))
+        else:
+            sd = payload
+        clf.load_state_dict(sd, strict=False)
+    guardrail = SafetyGuardrailPipeline(tokenizer=tok, neural_classifier=clf, threshold=in_thr, output_threshold=out_thr)
 
     use_kv = not args.no_kv_cache
     use_guard = not args.no_guardrails
@@ -191,6 +198,7 @@ def main() -> None:
                 temperature=args.temperature,
                 top_k=args.top_k,
                 top_p=args.top_p,
+                repetition_penalty=1.15,
             )
             if res.get("blocked"):
                 print(f"\n[Guardrail BLOCKED @ {res.get('stage')}]: {res.get('text')}\n")

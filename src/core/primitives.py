@@ -145,8 +145,9 @@ def scratch_cross_entropy(
     logits: torch.Tensor,
     targets: torch.Tensor,
     ignore_index: int = -100,
+    class_weights: Optional[torch.Tensor] = None,
 ) -> torch.Tensor:
-    """Manual cross-entropy loss using scratch_log_softmax and gather."""
+    """Manual cross-entropy loss using scratch_log_softmax and gather (with optional class weights)."""
     vocab_size = logits.shape[-1]
     logits_flat = logits.reshape(-1, vocab_size)
     targets_flat = targets.reshape(-1)
@@ -156,8 +157,12 @@ def scratch_cross_entropy(
     safe_targets = torch.where(valid_mask, targets_flat, torch.zeros_like(targets_flat))
 
     nll = -log_probs.gather(dim=-1, index=safe_targets.unsqueeze(-1)).squeeze(-1)
-    nll = nll * valid_mask.float()
-    denom = valid_mask.float().sum().clamp(min=1.0)
+    weights = valid_mask.float()
+    if class_weights is not None:
+        cw = class_weights.to(device=logits.device, dtype=torch.float32)
+        weights = weights * cw.gather(dim=0, index=safe_targets)
+    nll = nll * weights
+    denom = weights.sum().clamp(min=1.0)
     return nll.sum() / denom
 
 

@@ -135,13 +135,19 @@ def main() -> None:
 
     clf_path = ckpt_dir / "safety_classifier.pt"
     clf = None
+    in_thr, out_thr = 0.65, 0.85
     if clf_path.exists():
         clf_payload = torch.load(clf_path, map_location=args.device, weights_only=False)
-        clf_sd = clf_payload.get("state_dict", clf_payload) if isinstance(clf_payload, dict) else clf_payload
+        if isinstance(clf_payload, dict) and "state_dict" in clf_payload:
+            clf_sd = clf_payload["state_dict"]
+            in_thr = float(clf_payload.get("threshold", in_thr))
+            out_thr = float(clf_payload.get("output_threshold", out_thr))
+        else:
+            clf_sd = clf_payload
         clf = ScratchSafetyClassifier(vocab_size=base_m.config.vocab_size, d_model=128, num_classes=4).to(args.device)
-        clf.load_state_dict(clf_sd)
+        clf.load_state_dict(clf_sd, strict=False)
         clf.eval()
-    guardrails = SafetyGuardrailPipeline(tokenizer, neural_classifier=clf, threshold=0.55)
+    guardrails = SafetyGuardrailPipeline(tokenizer, neural_classifier=clf, threshold=in_thr, output_threshold=out_thr)
 
     stage_models = {k: v for k, v in models.items() if k in ("Base-Pretrained", "SFT-DoRA-r8", "DPO-Aligned")}
     safety_eval = evaluate_guardrails_and_safety(stage_models, tokenizer, guardrails, safety_eval_data, device=args.device)

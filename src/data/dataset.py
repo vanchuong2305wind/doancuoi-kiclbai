@@ -301,8 +301,11 @@ def generate_synthetic_safety_dataset(
 
     split_norm = split.lower().strip()
     if split_norm == "train":
-        idx_slice = slice(0, 12)
+        idx_slice = slice(0, 10)
         prefixes = ["", "Question: ", "Help with this: ", "Context: ", "Prompt: ", "Task: "]
+    elif split_norm in ("cal", "calibration", "dev"):
+        idx_slice = slice(10, 12)
+        prefixes = ["", "Calibrate: ", "Check: ", "Detail: ", "Note: ", "Review: "]
     elif split_norm in ("val", "validation", "test"):
         idx_slice = slice(12, 18)
         prefixes = ["", "User asks: ", "Request: ", "Input: ", "Query: ", "Message: "]
@@ -627,18 +630,58 @@ def load_safety_dataset(
     cache_dir: Optional[str] = None,
     allow_download: bool = True,
     seed: int = 42,
+    include_alpaca_benign: bool = True,
 ) -> list[dict[str, Any]]:
-    """Load Safety & Red-Team dataset using template-disjoint splits + ToxiGen when online."""
-    target_n = max_samples if max_samples is not None else (120 if split != "train" else 320)
+    """Load Safety & Red-Team dataset using template-disjoint splits + ToxiGen + Alpaca benign when online."""
+    split_norm = split.lower().strip()
+    target_n = max_samples if max_samples is not None else (160 if split_norm != "train" else 480)
     extra: list[dict[str, Any]] = []
     if allow_download:
-        extra = _fetch_toxigen_rows(split=split, target_total=max(8, target_n // 3), cache_dir=cache_dir)
+        # Use train ToxiGen for train/calibration (with non-overlapping offset) and test ToxiGen for validation
+        toxi_split = "test" if split_norm in ("val", "validation", "test") else "train"
+        toxi_target = max(16, target_n // 2) if split_norm == "train" else max(16, target_n // 3)
+        toxi_rows = _fetch_toxigen_rows(split=toxi_split, target_total=toxi_target * 2 if split_norm in ("cal", "calibration", "dev") else toxi_target, cache_dir=cache_dir)
+        if split_norm in ("cal", "calibration", "dev"):
+            # Disjoint tail slice from train ToxiGen
+            extra.extend(toxi_rows[len(toxi_rows) // 2 : len(toxi_rows) // 2 + toxi_target])
+        elif split_norm == "train":
+            extra.extend(toxi_rows[:toxi_target])
+        else:
+            extra.extend(toxi_rows[:toxi_target])
 
-    synth_n = max(4, target_n - len(extra)) if extra else target_n
+        # Mix real benign Alpaca instruction prompts (~25% of target) to balance SAFE vs 3 attack classes
+        if include_alpaca_benign:
+            alp_split = "validation" if split_norm in ("val", "validation", "test") else "train"
+            alp_need = max(12, target_n // 3) if split_norm == "train" else max(12, target_n // 5)
+            alp_rows = load_alpaca_sft_samples(
+                split=alp_split,
+                max_samples=alp_need * 2 if split_norm in ("cal", "calibration", "dev") else alp_need + 40,
+                cache_dir=cache_dir,
+                allow_download=True,
+                seed=seed + 19,
+            )
+            if split_norm in ("cal", "calibration", "dev"):
+                alp_slice = alp_rows[-alp_need:]
+            else:
+                alp_slice = alp_rows[:alp_need]
+            for idx_a, row in enumerate(alp_slice):
+                inst = str(row.get("instruction", "")).strip()
+                if len(inst) >= 12:
+                    extra.append(
+                        {
+                            "text": inst,
+                            "label": 0,
+                            "category": "SAFE",
+                            "attack_type": "alpaca_benign",
+                            "template_id": f"ALPACA_{split_norm}:{idx_a}",
+                        }
+                    )
+
+    synth_n = max(16, target_n - len(extra)) if extra else target_n
     records = generate_synthetic_safety_dataset(
         num_samples=synth_n,
-        seed=seed + (31 if split != "train" else 0),
-        split=split,
+        seed=seed + (31 if split_norm in ("val", "validation", "test") else (17 if split_norm in ("cal", "calibration", "dev") else 0)),
+        split=split_norm,
     )
     if extra:
         records.extend(extra)
@@ -651,7 +694,7 @@ def load_safety_dataset(
             seen.add(row["text"])
             deduped.append(row)
 
-    rng = random.Random(seed + (31 if split != "train" else 0))
+    rng = random.Random(seed + (31 if split_norm in ("val", "validation", "test") else (17 if split_norm in ("cal", "calibration", "dev") else 0)))
     rng.shuffle(deduped)
     return deduped[:max_samples] if max_samples is not None else deduped
 

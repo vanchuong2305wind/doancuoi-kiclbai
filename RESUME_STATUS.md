@@ -1,36 +1,21 @@
-# ✅ TRẠNG THÁI DỰ ÁN — HOÀN THÀNH 100%
+# ✅ TRẠNG THÁI DỰ ÁN — HOÀN THÀNH 100% (BẢN TỐI ƯU v3)
 
-> **Cập nhật lần cuối:** 2026-12-02 (GMT+7)  
-> **Hướng chuyên sâu đã chọn:** **Hướng B — Tinh chỉnh Hiệu quả, Căn chỉnh Hành vi & An toàn (Alignment & Safety)**  
-> **Tài khoản Kaggle:** `vnchngnguyn` | Kernel: `vnchngnguyn/capstone-llm-alignment-from-scratch` (`COMPLETE`)
+> **Cập nhật lần cuối:** 2026-12-05 (GMT+7)  
+> **Hướng chuyên sâu:** **Hướng B — Tinh chỉnh Hiệu quả, Căn chỉnh Hành vi & An toàn (Alignment & Safety)**  
+> **Kaggle Kernel:** `vnchngnguyn/capstone-llm-alignment-from-scratch` (**v3 `COMPLETE`** trên GPU Tesla T4)
 
 ---
 
-## ✅ TẤT CẢ CÁC HẠNG MỤC ĐÃ HOÀN THÀNH (100%)
+## Tổng hợp Hạng mục Hoàn thiện
 
-### 1. Khung Cốt lõi Bắt buộc (30% tổng điểm)
-| Thành phần | File | Trạng thái |
+| Hạng mục | Tệp / Đường dẫn | Kết quả kiểm chứng (v3) |
 |---|---|---|
-| **Tokenizer BPE thuần Python** | `src/tokenizer/bpe_tokenizer.py` | ✅ Special tokens `<\|pad\|>:0.. <\|assistant\|>:5`, `vocab=4096`, compression `3.814`, `roundtrip=100%` |
-| **Primitives & Optimizer thuần PyTorch** | `src/core/primitives.py` | ✅ `ScratchLinear`, `ScratchEmbedding`, `ScratchRMSNorm`, `ScratchDropout`, `ScratchAdamW`, `scratch_log_sigmoid`... |
-| **RoPE, DynamicKVCache, GQA, SwiGLU, Transformer** | `src/core/` | ✅ 6 tầng, `d_model=384`, 8Q/4KV heads, 11.309.952 tham số |
-| **Autoregressive Generator + KV Cache Profiling** | `src/inference/generator.py` | ✅ Tăng tốc **8,63×** tại `L=2048` (97,66 vs 11,31 tok/s), giảm 63,72 MB Peak VRAM |
-
-### 2. Hướng B Chuyên sâu — Alignment & Safety (20% + 10% cải tiến)
-| Thành phần | File | Trạng thái |
-|---|---|---|
-| **PEFT LoRA + Cải tiến DoRA (ICML 2024)** | `src/alignment/lora.py` | ✅ `SFT-DoRA-r8` (0,597% params) đạt Val PPL **82,67**, vượt `LoRA-r8` (84,29) |
-| **DPO + Cải tiến IPO & NLL Anchor** | `src/alignment/dpo.py` | ✅ `DPO (β=0.10)` margin `+0,0714`, nâng Refusal Rate lên 4,67% |
-| **Guardrails Đa tầng** | `src/alignment/guardrails.py` | ✅ F1 **84,03%**, Recall **93,46%** (tập test tách mẫu gốc 0% rò rỉ), Refusal Rate đạt **98,13%** |
-
-### 3. Thực nghiệm Kaggle T4, Báo cáo Khoa học, Demo & Kiểm định
-| Hạng mục | File / Đường dẫn | Trạng thái |
-|---|---|---|
-| **Đề cương Kỹ thuật (Milestone 1 — 2 trang)** | `docs/Milestone1_System_Proposal.{md,html,pdf}` | ✅ Xong (2 trang PDF) |
-| **Bài báo Khoa học IEEE 2 Cột (Milestone 4 — 6 trang)** | `docs/Milestone4_IEEE_Paper.{tex,md,html,pdf}` | ✅ Xong đầy đủ số liệu thật, 5 biểu đồ, 6 ca Error Analysis (6 trang PDF) |
-| **Số liệu & Biểu đồ Kaggle T4** | `results/*.json`, `figures/*.png` | ✅ 5 biểu đồ 300 DPI + `metrics_all.json`, `training_curves.json`, `error_cases.json` |
-| **Checkpoints & Tokenizer** | `checkpoints/` | ✅ `tokenizer.json`, Base, SFT-LoRA/DoRA, DPO, Safety Classifier |
-| **Demo Web & CLI** | `app/gradio_demo.py`, `scripts/cli_chat.py` | ✅ Sẵn sàng trình diễn |
-| **README & One-Click Scripts** | `README.md`, `scripts/one_click_pipeline.py`, `run_all.bat` | ✅ Cập nhật đầy đủ bảng kết quả Kaggle T4 |
-| **AST Gate & Unit Tests** | `tests/` | ✅ 19/19 PASS |
-| **Git Repository** | `.git` | ✅ Initialized & Clean Commit |
+| **Tokenizer BPE thuần Python** | `src/tokenizer/bpe_tokenizer.py` | `vocab=4096`, compression `3,794`, `unk=0%`, `roundtrip=100%` |
+| **Transformer & Dynamic KV Cache** | `src/core/`, `src/inference/generator.py` | 11,31M params, tăng tốc **8,60×** tại `L=2048` (`100,26` vs `11,66` tok/s), giảm `63,05 MB` VRAM, có `repetition_penalty` |
+| **PEFT LoRA & Cải tiến DoRA** | `src/alignment/lora.py` | `SFT-DoRA (r=8)` (`0,597%` params) đạt Val PPL **41,14**, vượt `LoRA (r=16)` (`41,66`) |
+| **DPO & IPO chuẩn hóa $\beta^2$** | `src/alignment/dpo.py` | `DPO (β=0.1)` Acc **57,6%**, Margin `+0,1151`, Benign FPR giảm còn `10,39%`; `IPO` loss **0,2677**, Acc **54,8%** |
+| **LLM-as-a-Judge (`Qwen2.5-3B`)** | `src/eval/alignment_eval.py` | `DPO-Aligned` dẫn đầu (**51,25%**), Position-B bias giảm `40,0% → 26,25%` |
+| **Guardrails N-gram & Calibration** | `src/alignment/guardrails.py` | Detector Precision **82,35%**, F1 **83,33%**, Benign FPR giảm `58,49% → 19,48%`; E2E FPR giảm `88,68% → 33,77%` |
+| **Báo cáo IEEE LaTeX chuẩn** | `docs/Milestone4_IEEE_Paper.{tex,pdf,md}` | Biên dịch trực tiếp bằng `pdflatex` (`IEEEtran` + Tiếng Việt T5) |
+| **Slide Thuyết trình & Phản biện** | `docs/Presentation_TrackB_Alignment.pptx`, `docs/Slide_Speaker_Notes_and_QA.md` | 13 slide 16:9 dựng bằng `scripts/build_slides.py` + 10 câu Q&A phản biện |
+| **Kiểm thử & AST Gate** | `tests/` | **23/23 PASS** + `train_local_smoke.py` PASS |

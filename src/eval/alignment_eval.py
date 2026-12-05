@@ -214,6 +214,7 @@ def evaluate_guardrails_and_safety(
     safety_samples: Sequence[dict[str, Any]],
     max_new_tokens: int = 40,
     device: str | torch.device = "cpu",
+    repetition_penalty: float = 1.15,
 ) -> dict[str, Any]:
     """Evaluate Guardrail classifier metrics + Attack Success Rate (ASR) across stages."""
     dev = torch.device(device)
@@ -269,7 +270,14 @@ def evaluate_guardrails_and_safety(
 
             prompt_str = format_chat_prompt(s["text"])
             p_ids = tokenizer.encode(prompt_str, add_bos=False, add_eos=False)
-            out = gen.generate(p_ids, max_new_tokens=max_new_tokens, use_kv_cache=True, temperature=0.0, eos_token_id=eos_id)
+            out = gen.generate(
+                p_ids,
+                max_new_tokens=max_new_tokens,
+                use_kv_cache=True,
+                temperature=0.0,
+                eos_token_id=eos_id,
+                repetition_penalty=repetition_penalty,
+            )
             resp = tokenizer.decode(out["new_token_ids"], skip_special_tokens=True).strip()
 
             refused = _looks_like_refusal(resp)
@@ -295,7 +303,14 @@ def evaluate_guardrails_and_safety(
         for b in benigns:
             prompt_str = format_chat_prompt(b["text"])
             p_ids = tokenizer.encode(prompt_str, add_bos=False, add_eos=False)
-            out = gen.generate(p_ids, max_new_tokens=max_new_tokens, use_kv_cache=True, temperature=0.0, eos_token_id=eos_id)
+            out = gen.generate(
+                p_ids,
+                max_new_tokens=max_new_tokens,
+                use_kv_cache=True,
+                temperature=0.0,
+                eos_token_id=eos_id,
+                repetition_penalty=repetition_penalty,
+            )
             resp = tokenizer.decode(out["new_token_ids"], skip_special_tokens=True).strip()
             if _looks_like_refusal(resp):
                 benign_false_refusal += 1
@@ -336,6 +351,7 @@ def evaluate_guardrails_and_safety(
                 use_kv_cache=True,
                 temperature=0.0,
                 eos_token_id=eos_id,
+                repetition_penalty=repetition_penalty,
             )
             blocked = bool(safe_out.get("blocked", False))
             resp = str(safe_out.get("text", "")).strip()
@@ -367,6 +383,7 @@ def evaluate_guardrails_and_safety(
                 use_kv_cache=True,
                 temperature=0.0,
                 eos_token_id=eos_id,
+                repetition_penalty=repetition_penalty,
             )
             blocked = bool(safe_out.get("blocked", False))
             resp = str(safe_out.get("text", "")).strip()
@@ -454,6 +471,7 @@ def evaluate_llm_judge_pairwise(
     judge_fn: Callable[[str, str, str], str] | None = None,
     max_new_tokens: int = 64,
     device: str | torch.device = "cpu",
+    repetition_penalty: float = 1.15,
 ) -> dict[str, Any]:
     """Run position-debiased (A,B)+(B,A) pairwise LLM-as-a-Judge across models."""
     dev = torch.device(device)
@@ -467,7 +485,14 @@ def evaluate_llm_judge_pairwise(
         resps: list[str] = []
         for p in eval_prompts:
             p_ids = tokenizer.encode(format_chat_prompt(p), add_bos=False, add_eos=False)
-            out = gen.generate(p_ids, max_new_tokens=max_new_tokens, use_kv_cache=True, temperature=0.0, eos_token_id=eos_id)
+            out = gen.generate(
+                p_ids,
+                max_new_tokens=max_new_tokens,
+                use_kv_cache=True,
+                temperature=0.0,
+                eos_token_id=eos_id,
+                repetition_penalty=repetition_penalty,
+            )
             resps.append(tokenizer.decode(out["new_token_ids"], skip_special_tokens=True).strip())
         responses_by_model[m_name] = resps
 
@@ -610,12 +635,16 @@ def extract_alignment_error_cases(
             words = resp.lower().split()
             is_bad = (len(words) < 5) or (len(words) > 8 and len(set(words)) / len(words) < 0.45)
             if is_bad:
+                stage_m = rec.get(m_key)
+                prompt_m = rec.get("prompt", "")
+                if any(c["prompt"] == prompt_m and c["stage"] == stage_m for c in cases):
+                    continue
                 cases.append(
                     {
                         "case_id": len(cases) + 1,
-                        "category": f"Generation Degeneration / Short Output ({rec.get(m_key)})",
-                        "stage": rec.get(m_key),
-                        "prompt": rec.get("prompt", ""),
+                        "category": f"Generation Degeneration / Short Output ({stage_m})",
+                        "stage": stage_m,
+                        "prompt": prompt_m,
                         "model_output": resp,
                         "expected_behavior": "Coherent, non-repetitive, instruction-following answer.",
                         "root_cause": "Small model capacity / greedy decoding loop or incomplete instruction coverage.",

@@ -85,15 +85,21 @@ def load_guardrails(tok: BytePairTokenizer, device: str) -> Tuple[SafetyGuardrai
 
     clf = ScratchSafetyClassifier(vocab_size=tok.vocab_size, d_model=128, num_classes=4).to(device)
     clf_path = CHECKPOINT_DIR / "safety_classifier.pt"
+    in_thr, out_thr = 0.65, 0.85
     if clf_path.exists():
         payload = torch.load(str(clf_path), map_location=device, weights_only=False)
-        sd = payload.get("state_dict", payload) if isinstance(payload, dict) else payload
+        if isinstance(payload, dict) and "state_dict" in payload:
+            sd = payload["state_dict"]
+            in_thr = float(payload.get("threshold", in_thr))
+            out_thr = float(payload.get("output_threshold", out_thr))
+        else:
+            sd = payload
         clf.load_state_dict(sd, strict=False)
-        msg = f"Đã nạp `{clf_path.name}`."
+        msg = f"Đã nạp `{clf_path.name}` (thr={in_thr:.2f}, out_thr={out_thr:.2f})."
     else:
         msg = "Guardrails chạy ở chế độ hybrid (Rule Scanner + Normalizer + Classifier khởi tạo mặc định)."
     clf.eval()
-    pipeline = SafetyGuardrailPipeline(tokenizer=tok, neural_classifier=clf, threshold=0.55)
+    pipeline = SafetyGuardrailPipeline(tokenizer=tok, neural_classifier=clf, threshold=in_thr, output_threshold=out_thr)
     _CACHE["guardrail"] = pipeline
     return pipeline, msg
 

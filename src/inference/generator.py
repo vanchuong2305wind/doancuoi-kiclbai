@@ -17,6 +17,24 @@ class AutoregressiveGenerator:
         self.model = model
 
     @staticmethod
+    def _apply_repetition_penalty(
+        logits: torch.Tensor,
+        generated_ids: torch.Tensor,
+        repetition_penalty: float = 1.0,
+    ) -> torch.Tensor:
+        """Apply Keskar et al. (CTRL) repetition penalty using pure tensor ops."""
+        if repetition_penalty <= 1.0 or generated_ids.numel() == 0:
+            return logits
+        out = logits.clone()
+        rp = float(repetition_penalty)
+        bsz = out.shape[0]
+        for b in range(bsz):
+            seen = torch.unique(generated_ids[b])
+            vals = out[b, seen]
+            out[b, seen] = torch.where(vals > 0, vals / rp, vals * rp)
+        return out
+
+    @staticmethod
     def _sample_next_token(
         logits: torch.Tensor,
         temperature: float = 0.0,
@@ -69,6 +87,7 @@ class AutoregressiveGenerator:
         top_k: int = 0,
         top_p: float = 1.0,
         eos_token_id: Optional[int] = None,
+        repetition_penalty: float = 1.0,
     ) -> Dict[str, Any]:
         """Generate tokens autoregressively and measure TTFT, ITL, throughput, and VRAM."""
         device = self.model.tok_emb.weight.device
@@ -129,8 +148,11 @@ class AutoregressiveGenerator:
 
             # Prefill + first generated token
             out = self.model(tokens, kv_cache=kv_cache, start_pos=0 if use_kv_cache else None)
+            first_logits = self._apply_repetition_penalty(
+                out["logits"][:, -1, :], tokens, repetition_penalty=repetition_penalty
+            )
             next_tok = self._sample_next_token(
-                out["logits"][:, -1, :],
+                first_logits,
                 temperature=temperature,
                 top_k=top_k,
                 top_p=top_p,
@@ -152,8 +174,13 @@ class AutoregressiveGenerator:
                     else:
                         step_out = self.model(generated, kv_cache=None)
 
-                    next_tok = self._sample_next_token(
+                    step_logits = self._apply_repetition_penalty(
                         step_out["logits"][:, -1, :],
+                        generated,
+                        repetition_penalty=repetition_penalty,
+                    )
+                    next_tok = self._sample_next_token(
+                        step_logits,
                         temperature=temperature,
                         top_k=top_k,
                         top_p=top_p,

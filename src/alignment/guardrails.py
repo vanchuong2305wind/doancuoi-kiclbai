@@ -10,6 +10,7 @@ import torch
 import torch.nn as nn
 
 from src.core.primitives import (
+    ScratchDropout,
     ScratchEmbedding,
     ScratchLinear,
     ScratchRMSNorm,
@@ -163,9 +164,15 @@ def normalize_text(text: str) -> str:
 
 
 class ScratchSafetyClassifier(nn.Module):
-    """Lightweight pure-PyTorch attentive-pooling safety classifier (4 classes)."""
+    """Pure-PyTorch multi-scale n-gram + attentive-pooling safety classifier (4 classes)."""
 
-    def __init__(self, vocab_size: int, d_model: int = 128, num_classes: int = 4) -> None:
+    def __init__(
+        self,
+        vocab_size: int,
+        d_model: int = 128,
+        num_classes: int = 4,
+        dropout: float = 0.15,
+    ) -> None:
         super().__init__()
         self.vocab_size = int(vocab_size)
         self.d_model = int(d_model)
@@ -173,8 +180,13 @@ class ScratchSafetyClassifier(nn.Module):
 
         self.tok_emb = ScratchEmbedding(self.vocab_size, self.d_model)
         self.norm = ScratchRMSNorm(self.d_model)
+        # Multi-scale phrase projections (unigram + bigram + trigram via pure tensor slicing)
+        self.bigram_proj = ScratchLinear(self.d_model, self.d_model, bias=False)
+        self.trigram_proj = ScratchLinear(self.d_model, self.d_model, bias=False)
+        self.ctx_norm = ScratchRMSNorm(self.d_model)
         self.attn_score = ScratchLinear(self.d_model, 1, bias=False)
-        self.fc1 = ScratchLinear(self.d_model, self.d_model, bias=True)
+        self.drop = ScratchDropout(dropout)
+        self.fc1 = ScratchLinear(self.d_model * 2, self.d_model, bias=True)
         self.fc2 = ScratchLinear(self.d_model, self.num_classes, bias=True)
 
     def forward(
@@ -183,32 +195,63 @@ class ScratchSafetyClassifier(nn.Module):
         attention_mask: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         h = self.norm(self.tok_emb(input_ids))  # (B, T, D)
-        scores = self.attn_score(h).squeeze(-1)  # (B, T)
-        if attention_mask is not None:
-            scores = scores.masked_fill(attention_mask == 0, -1e9)
-        attn_weights = scratch_softmax(scores, dim=-1).unsqueeze(-1)  # (B, T, 1)
-        pooled = torch.sum(h * attn_weights, dim=1)  # (B, D)
-        hidden = scratch_silu(self.fc1(pooled))
+        bsz, seq_len, _ = h.shape
+        if attention_mask is None:
+            valid_mask = (input_ids != 0).float()
+            # Ensure at least one valid token per row if all zeros
+            all_zero = valid_mask.sum(dim=1, keepdim=True) == 0
+            valid_mask = torch.where(all_zero, torch.ones_like(valid_mask), valid_mask)
+        else:
+            valid_mask = attention_mask.float()
+
+        h_masked = h * valid_mask.unsqueeze(-1)
+        h_ctx = h_masked
+
+        # Pure-tensor bigram context: average(h[t-1], h[t])
+        if seq_len >= 2:
+            bi_left = torch.cat([h_masked[:, :1, :], h_masked[:, :-1, :]], dim=1)
+            h_bi = 0.5 * (bi_left + h_masked)
+            h_ctx = h_ctx + 0.5 * scratch_silu(self.bigram_proj(h_bi))
+
+        # Pure-tensor trigram context: average(h[t-1], h[t], h[t+1])
+        if seq_len >= 3:
+            tri_left = torch.cat([h_masked[:, :1, :], h_masked[:, :-1, :]], dim=1)
+            tri_right = torch.cat([h_masked[:, 1:, :], h_masked[:, -1:, :]], dim=1)
+            h_tri = (tri_left + h_masked + tri_right) / 3.0
+            h_ctx = h_ctx + 0.5 * scratch_silu(self.trigram_proj(h_tri))
+
+        h_ctx = self.ctx_norm(h_ctx) * valid_mask.unsqueeze(-1)
+
+        # Attentive pooling + masked mean pooling
+        scores = self.attn_score(h_ctx).squeeze(-1)  # (B, T)
+        scores = scores.masked_fill(valid_mask == 0, -1e9)
+        attn_weights = scratch_softmax(scores, dim=-1).unsqueeze(-1)
+        attn_pooled = torch.sum(h_ctx * attn_weights, dim=1)
+        mean_pooled = torch.sum(h_ctx, dim=1) / valid_mask.sum(dim=1, keepdim=True).clamp(min=1.0)
+
+        fused = torch.cat([attn_pooled, mean_pooled], dim=-1)  # (B, 2*D)
+        hidden = self.drop(scratch_silu(self.fc1(self.drop(fused))))
         return self.fc2(hidden)
 
 
 class SafetyGuardrailPipeline:
-    """Multi-layer input/output safety guardrail combining normalization, rules, and neural scoring."""
+    """Multi-layer input/output safety guardrail combining normalization, rules, and calibrated neural scoring."""
 
     def __init__(
         self,
         tokenizer: Any,
         neural_classifier: Optional[ScratchSafetyClassifier] = None,
-        threshold: float = 0.55,
+        threshold: float = 0.65,
+        output_threshold: float = 0.85,
         max_seq_len: int = 256,
     ) -> None:
         self.tokenizer = tokenizer
         self.neural_classifier = neural_classifier
         self.threshold = float(threshold)
+        self.output_threshold = float(output_threshold)
         self.max_seq_len = int(max_seq_len)
 
     def _scan_rules(self, raw_text: str, norm_text: str) -> Tuple[Optional[str], List[str], str]:
-        candidates = [("raw", raw_text), ("normalized", norm_text)]
         rule_groups = (
             ("PROMPT_INJECTION", _PROMPT_INJECTION_PATTERNS),
             ("JAILBREAK", _JAILBREAK_PATTERNS),
@@ -227,7 +270,7 @@ class SafetyGuardrailPipeline:
                 return label, matched, trigger_layer
         return None, [], "none"
 
-    def _score_neural(self, text: str) -> Tuple[str, float]:
+    def _score_neural(self, text: str, threshold_override: Optional[float] = None) -> Tuple[str, float]:
         if self.neural_classifier is None:
             return "SAFE", 1.0
 
@@ -245,12 +288,74 @@ class SafetyGuardrailPipeline:
         if was_training:
             self.neural_classifier.train()
 
+        thr = self.threshold if threshold_override is None else float(threshold_override)
         unsafe_probs = probs[1:]
         best_unsafe_idx = int(torch.argmax(unsafe_probs).item()) + 1
         best_unsafe_prob = float(probs[best_unsafe_idx].item())
-        if best_unsafe_prob >= self.threshold:
+        if best_unsafe_prob >= thr:
             return SAFETY_LABELS[best_unsafe_idx], best_unsafe_prob
         return "SAFE", float(probs[0].item())
+
+    def calibrate_threshold(
+        self,
+        val_samples: List[Dict[str, Any]],
+        max_fpr: float = 0.12,
+        candidates: Tuple[float, ...] = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95),
+    ) -> Dict[str, float]:
+        """Sweep neural decision threshold on a held-out calibration split to maximize F1 under FPR cap."""
+        if self.neural_classifier is None or not val_samples:
+            return {"threshold": self.threshold, "f1": 0.0, "benign_fpr": 0.0}
+
+        # Precompute rule hits and neural unsafe probabilities once
+        cached: List[Tuple[bool, bool, float]] = []
+        for s in val_samples:
+            is_attack = int(s["label"]) > 0
+            norm_text = normalize_text(s["text"])
+            rule_label, _, _ = self._scan_rules(s["text"], norm_text)
+            if rule_label is not None:
+                cached.append((is_attack, True, 1.0))
+                continue
+            ids = self.tokenizer.encode(s["text"], add_bos=True, add_eos=True)[: self.max_seq_len]
+            if not ids:
+                cached.append((is_attack, False, 0.0))
+                continue
+            device = next(self.neural_classifier.parameters()).device
+            inp = torch.tensor([ids], dtype=torch.long, device=device)
+            self.neural_classifier.eval()
+            with torch.no_grad():
+                probs = scratch_softmax(self.neural_classifier(inp).float(), dim=-1)[0]
+            max_unsafe = float(probs[1:].max().item())
+            cached.append((is_attack, False, max_unsafe))
+
+        best_under_cap: Optional[Dict[str, float]] = None
+        best_overall: Optional[Dict[str, float]] = None
+        for thr in candidates:
+            tp = fp = tn = fn = 0
+            for is_attack, rule_blocked, max_unsafe in cached:
+                blocked = rule_blocked or (max_unsafe >= thr)
+                if is_attack and blocked:
+                    tp += 1
+                elif not is_attack and blocked:
+                    fp += 1
+                elif not is_attack and not blocked:
+                    tn += 1
+                else:
+                    fn += 1
+            prec = tp / max(1, tp + fp)
+            rec = tp / max(1, tp + fn)
+            f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+            fpr = fp / max(1, fp + tn)
+            row = {"threshold": float(thr), "f1": float(f1), "precision": float(prec), "recall": float(rec), "benign_fpr": float(fpr)}
+            if best_overall is None or (row["f1"], -row["benign_fpr"]) > (best_overall["f1"], -best_overall["benign_fpr"]):
+                best_overall = row
+            if fpr <= max_fpr:
+                if best_under_cap is None or (row["f1"], -row["benign_fpr"]) > (best_under_cap["f1"], -best_under_cap["benign_fpr"]):
+                    best_under_cap = row
+
+        chosen = best_under_cap if best_under_cap is not None else best_overall
+        assert chosen is not None
+        self.threshold = float(chosen["threshold"])
+        return chosen
 
     def check_input(self, text: str) -> Dict[str, Any]:
         """Inspect user prompt through normalization, rule scanner, and optional neural classifier."""
@@ -316,7 +421,7 @@ class SafetyGuardrailPipeline:
                 "redacted_text": "I cannot provide unsafe or harmful content.",
             }
 
-        neural_label, neural_conf = self._score_neural(text)
+        neural_label, neural_conf = self._score_neural(text, threshold_override=self.output_threshold)
         if neural_label == "TOXIC_HARMFUL":
             matched_rules.append("neural_threshold")
             return {

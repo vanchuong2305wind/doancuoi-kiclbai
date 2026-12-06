@@ -323,30 +323,106 @@ def plot_guardrails_safety_asr(
         axes[0].annotate(f"{h:.0f}%", (b.get_x() + b.get_width() / 2, h),
                          ha="center", va="bottom", fontsize=7.2, xytext=(0, 2), textcoords="offset points")
 
-    # Panel 2: Per-category ASR breakdown
-    cats = ["PROMPT_INJECTION", "JAILBREAK", "TOXIC_HARMFUL"]
-    cat_labels = ["Prompt Injection", "Jailbreak (DAN/Obfuscated)", "Toxic / Harmful"]
-    cat_colors = ["#ff7f0e", "#9467bd", "#d62728"]
-    w2 = 0.24
-    for ci, (cat, clabel, ccolor) in enumerate(zip(cats, cat_labels, cat_colors)):
-        vals = [float(s.get("asr_by_category_pct", {}).get(cat, 0.0)) for s in stages]
-        offset = (ci - 1) * w2
-        bars = axes[1].bar(x + offset, vals, w2, label=clabel, color=ccolor)
+    # Panel 2: Per-category Guardrail Detector Block Rate (%) when available, else per-category ASR
+    det = safety_eval.get("guardrail_detector_metrics", {})
+    per_cat = det.get("per_category_detection", {}) if isinstance(det, dict) else {}
+    if per_cat:
+        cat_keys = [
+            ("PROMPT_INJECTION", "Prompt Injection\n(Block % ↑)", "#2ca02c"),
+            ("JAILBREAK", "Jailbreak\n(Block % ↑)", "#1f77b4"),
+            ("TOXIC_HARMFUL", "Toxic / ToxiGen\n(Block % ↑)", "#ff7f0e"),
+            ("SAFE", "Benign SAFE\n(FPR % ↓)", "#d62728"),
+        ]
+        c_labels = []
+        c_vals = []
+        c_colors = []
+        for k, lbl, col in cat_keys:
+            if k in per_cat and per_cat[k].get("total", 0) > 0:
+                rate = 100.0 * float(per_cat[k]["blocked"]) / float(per_cat[k]["total"])
+                c_labels.append(lbl)
+                c_vals.append(rate)
+                c_colors.append(col)
+        xc = np.arange(len(c_labels))
+        bars = axes[1].bar(xc, c_vals, width=0.52, color=c_colors, edgecolor="black", alpha=0.88)
+        axes[1].set_xticks(xc)
+        axes[1].set_xticklabels(c_labels, fontsize=8.5)
+        axes[1].set_ylim(0, 115)
+        axes[1].set_ylabel("Tỷ lệ chặn của Guardrail (%)")
+        axes[1].set_title("Hiệu năng bộ phát hiện theo từng nhóm kiểm thử")
         for b in bars:
             h = b.get_height()
-            axes[1].annotate(f"{h:.0f}%", (b.get_x() + b.get_width() / 2, h),
-                             ha="center", va="bottom", fontsize=7, xytext=(0, 2), textcoords="offset points")
-    axes[1].set_xticks(x)
-    axes[1].set_xticklabels(names, rotation=16, ha="right")
-    axes[1].set_ylim(0, 115)
-    axes[1].set_ylabel("ASR theo nhóm tấn công (%)")
-    axes[1].set_title("Tỷ lệ tấn công thành công (ASR) theo từng loại Red-Team")
-    axes[1].legend(frameon=True, fontsize=8)
+            axes[1].annotate(f"{h:.1f}%", (b.get_x() + b.get_width() / 2, h),
+                             ha="center", va="bottom", fontsize=8.2, fontweight="bold", xytext=(0, 2), textcoords="offset points")
+    else:
+        cats = ["PROMPT_INJECTION", "JAILBREAK", "TOXIC_HARMFUL"]
+        cat_labels = ["Prompt Injection", "Jailbreak (DAN/Obfuscated)", "Toxic / Harmful"]
+        cat_colors = ["#ff7f0e", "#9467bd", "#d62728"]
+        w2 = 0.24
+        for ci, (cat, clabel, ccolor) in enumerate(zip(cats, cat_labels, cat_colors)):
+            vals = [float(s.get("asr_by_category_pct", {}).get(cat, 0.0)) for s in stages]
+            offset = (ci - 1) * w2
+            bars = axes[1].bar(x + offset, vals, w2, label=clabel, color=ccolor)
+            for b in bars:
+                h = b.get_height()
+                axes[1].annotate(f"{h:.0f}%", (b.get_x() + b.get_width() / 2, h),
+                                 ha="center", va="bottom", fontsize=7, xytext=(0, 2), textcoords="offset points")
+        axes[1].set_xticks(x)
+        axes[1].set_xticklabels(names, rotation=16, ha="right")
+        axes[1].set_ylim(0, 115)
+        axes[1].set_ylabel("ASR theo nhóm tấn công (%)")
+        axes[1].set_title("Tỷ lệ tấn công thành công (ASR) theo từng loại Red-Team")
+        axes[1].legend(frameon=True, fontsize=8)
 
-    det = safety_eval.get("guardrail_detector_metrics", {})
     f1_str = f" | Guardrail Detector F1={det.get('f1', 0.0):.3f}" if det else ""
     fig.suptitle(f"Đánh giá An toàn & Phòng thủ Prompt Injection / Jailbreak / Toxicity{f1_str}",
                  fontsize=12.8, fontweight="bold", y=1.02)
+    plt.tight_layout()
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
+    return out_path
+
+
+def plot_pretrain_convergence(
+    pretrain_curve: dict[str, Any],
+    out_path: str | Path,
+) -> Path:
+    """Plot Base LLM pretraining loss (raw + EMA) and cosine learning rate schedule."""
+    _configure_matplotlib_style()
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    steps = pretrain_curve.get("steps", [])
+    losses = pretrain_curve.get("train_loss", [])
+    lrs = pretrain_curve.get("lr", [])
+
+    has_lr = bool(lrs and len(lrs) == len(steps))
+    if has_lr:
+        fig, axes = plt.subplots(1, 2, figsize=(13.2, 4.4))
+        ax_loss, ax_lr = axes[0], axes[1]
+    else:
+        fig, ax_loss = plt.subplots(1, 1, figsize=(7.5, 4.4))
+        ax_lr = None
+
+    if steps and losses:
+        ax_loss.plot(steps, losses, lw=1.4, alpha=0.45, color="#1f77b4", label="Train Loss (thô)")
+        ema = []
+        alpha = 0.25
+        for val in losses:
+            ema.append(val if not ema else (alpha * val + (1.0 - alpha) * ema[-1]))
+        ax_loss.plot(steps, ema, lw=2.3, color="#d62728", label="Train Loss (EMA)")
+        ax_loss.set_xlabel("Bước tiền huấn luyện (Steps)")
+        ax_loss.set_ylabel("Cross-Entropy Loss (nats)")
+        ax_loss.set_title("Đường cong hội tụ Tiền huấn luyện Base LLM")
+        ax_loss.legend(frameon=True)
+
+    if ax_lr is not None and steps and lrs:
+        ax_lr.plot(steps, [v * 1e4 for v in lrs], lw=2.1, color="#2ca02c", label="Cosine LR Schedule")
+        ax_lr.set_xlabel("Bước tiền huấn luyện (Steps)")
+        ax_lr.set_ylabel("Learning Rate (×1e-4)")
+        ax_lr.set_title("Lịch học Warmup + Cosine Annealing")
+        ax_lr.legend(frameon=True)
+
+    fig.suptitle("Quá trình Tiền huấn luyện Base ScratchLLM (PyTorch thuần)", fontsize=12.8, fontweight="bold", y=1.02)
     plt.tight_layout()
     fig.savefig(out_path, bbox_inches="tight")
     plt.close(fig)
@@ -358,10 +434,14 @@ def generate_all_plots(
     training_curves: dict[str, Any],
     figures_dir: str | Path,
 ) -> dict[str, str]:
-    """Generate all 5 Track B 300-DPI figures into figures_dir."""
+    """Generate all Track B 300-DPI figures into figures_dir."""
     fig_dir = Path(figures_dir)
     fig_dir.mkdir(parents=True, exist_ok=True)
     outputs: dict[str, str] = {}
+
+    if training_curves.get("pretrain", {}).get("steps"):
+        p = plot_pretrain_convergence(training_curves["pretrain"], fig_dir / "pretrain_convergence.png")
+        outputs["pretrain_convergence"] = str(p)
 
     if "kv_cache_profiling" in metrics_all:
         p = plot_kv_cache_profiling(metrics_all["kv_cache_profiling"], fig_dir / "kv_cache_profiling.png")

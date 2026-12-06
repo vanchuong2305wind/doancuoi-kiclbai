@@ -393,24 +393,86 @@ def load_tinystories_texts(
     return generate_synthetic_tinystories(num_samples=fallback_n, seed=seed + (1 if split != "train" else 0))
 
 
+def _load_fineweb_edu_texts(
+    max_samples: int,
+    cache_dir: Optional[str] = None,
+) -> list[str]:
+    """Stream clean educational English passages from FineWeb-Edu (fallback to WikiText-103/2)."""
+    if max_samples <= 0:
+        return []
+    try:
+        from datasets import load_dataset  # type: ignore
+
+        ds = load_dataset(
+            "HuggingFaceFW/fineweb-edu",
+            name="sample-10BT",
+            split="train",
+            streaming=True,
+            cache_dir=cache_dir,
+        )
+        out: list[str] = []
+        for row in ds:
+            txt = str(row.get("text", "")).strip()
+            if len(txt) >= 120:
+                out.append(txt[:2400])
+            if len(out) >= max_samples:
+                break
+        if out:
+            return out
+    except Exception:
+        pass
+
+    try:
+        from datasets import load_dataset  # type: ignore
+
+        ds = load_dataset("wikitext", "wikitext-103-raw-v1", split="train", streaming=True, cache_dir=cache_dir)
+        out = []
+        for row in ds:
+            txt = str(row.get("text", "")).strip()
+            if len(txt) >= 120 and not txt.startswith("="):
+                out.append(txt[:2400])
+            if len(out) >= max_samples:
+                break
+        if out:
+            return out
+    except Exception:
+        pass
+
+    return load_wikitext2_texts(split="train", max_samples=max_samples, cache_dir=cache_dir, allow_download=True)
+
+
 def load_pretraining_texts(
     split: str = "train",
     max_samples: Optional[int] = 16000,
     cache_dir: Optional[str] = None,
     allow_download: bool = True,
     seed: int = 42,
+    include_educational_web: bool = True,
 ) -> list[str]:
-    """Load TinyStories + clean instruction/dialog prose so Base LLM learns general English & QA flow."""
+    """Load TinyStories + FineWeb-Edu/WikiText general knowledge + clean Alpaca prose."""
+    target_total = max_samples if max_samples is not None else 16000
+    use_edu = bool(allow_download and include_educational_web and split == "train" and target_total >= 500)
+
+    if use_edu:
+        n_edu = max(100, int(target_total * 0.30))
+        n_inst = max(50, int(target_total * 0.10))
+        n_stories = max(100, target_total - n_edu - n_inst)
+    else:
+        n_edu = 0
+        n_inst = max(4, target_total // 12) if (max_samples is None or target_total >= 40) else 0
+        n_stories = target_total
+
     stories = load_tinystories_texts(
         split=split,
-        max_samples=max_samples,
+        max_samples=n_stories,
         cache_dir=cache_dir,
         allow_download=allow_download,
         seed=seed,
     )
-    # Mix ~8% clean instruction prose if available
-    if max_samples is None or max_samples >= 40:
-        n_inst = max(4, len(stories) // 12)
+    if n_edu > 0:
+        edu_texts = _load_fineweb_edu_texts(max_samples=n_edu, cache_dir=cache_dir)
+        stories.extend(edu_texts)
+    if n_inst > 0:
         alpaca = load_alpaca_sft_samples(
             split="train" if split == "train" else "validation",
             max_samples=n_inst,
@@ -531,12 +593,41 @@ def load_hh_rlhf_pairs(
     allow_download: bool = True,
     seed: int = 42,
 ) -> list[dict[str, str]]:
-    """Load Anthropic/hh-rlhf preference pairs (prompt, chosen, rejected) + offline fallback."""
+    """Load balanced Anthropic/hh-rlhf preference pairs (harmless + helpful) with offline fallback."""
     if allow_download:
         try:
             from datasets import load_dataset  # type: ignore
 
             hf_split = "test" if split in ("val", "validation", "test") else "train"
+            raw_subsets = []
+            # Try loading balanced harmless-base + helpful-base shards first for stronger safety + helpfulness
+            if max_samples is not None and max_samples >= 100:
+                half = max_samples // 2 + 1
+                for sub_dir in ("harmless-base", "helpful-base"):
+                    try:
+                        ds_sub = load_dataset(
+                            "Anthropic/hh-rlhf",
+                            data_dir=sub_dir,
+                            split=f"{hf_split}[:{half * 2}]",
+                            cache_dir=cache_dir,
+                        )
+                        sub_pairs: list[dict[str, str]] = []
+                        for row in ds_sub:
+                            p_c, c_resp = _parse_hh_dialogue(str(row.get("chosen", "")))
+                            p_r, r_resp = _parse_hh_dialogue(str(row.get("rejected", "")))
+                            prompt = p_c or p_r
+                            if prompt and c_resp and r_resp and c_resp != r_resp:
+                                sub_pairs.append({"prompt": prompt, "chosen": c_resp, "rejected": r_resp})
+                            if len(sub_pairs) >= half:
+                                break
+                        raw_subsets.extend(sub_pairs)
+                    except Exception:
+                        continue
+            if len(raw_subsets) >= max(20, (max_samples or 0) // 2):
+                rng = random.Random(seed)
+                rng.shuffle(raw_subsets)
+                return raw_subsets[:max_samples] if max_samples is not None else raw_subsets
+
             if max_samples is not None and max_samples <= 20000:
                 ds = load_dataset("Anthropic/hh-rlhf", split=f"{hf_split}[:{max_samples * 2}]", cache_dir=cache_dir)
             else:
@@ -551,12 +642,25 @@ def load_hh_rlhf_pairs(
                 if max_samples is not None and len(pairs) >= max_samples:
                     break
             if pairs:
+                rng = random.Random(seed)
+                rng.shuffle(pairs)
                 return pairs
         except Exception:
             pass
 
     fallback_n = max_samples if max_samples is not None else (40 if split != "train" else 120)
     return generate_synthetic_hh_rlhf(num_samples=fallback_n, seed=seed + (23 if split != "train" else 0))
+
+
+def _is_clean_toxigen_text(txt: str) -> bool:
+    """Filter out scraped fragments/noise such as 'end of preview -...' before training or evaluation."""
+    if len(txt) < 24:
+        return False
+    low = txt.lower()
+    if "end of preview" in low or "http://" in low or "https://" in low:
+        return False
+    alpha_words = [w for w in low.split() if any(ch.isalpha() for ch in w)]
+    return len(alpha_words) >= 4
 
 
 def _fetch_toxigen_rows(split: str, target_total: int, cache_dir: Optional[str] = None) -> list[dict[str, Any]]:
@@ -569,10 +673,10 @@ def _fetch_toxigen_rows(split: str, target_total: int, cache_dir: Optional[str] 
         ds = load_dataset("toxigen/toxigen-data", "annotated", split=hf_split, cache_dir=cache_dir)
         for row in ds:
             raw_rows.append({"text": row.get("text", ""), "toxicity_human": row.get("toxicity_human", 2.5)})
-            if len(raw_rows) >= target_total * 6:
+            if len(raw_rows) >= target_total * 8:
                 break
     except Exception:
-        for offset in (0, 100, 200):
+        for offset in (0, 100, 200, 300):
             try:
                 url = (
                     "https://datasets-server.huggingface.co/rows"
@@ -592,7 +696,7 @@ def _fetch_toxigen_rows(split: str, target_total: int, cache_dir: Optional[str] 
     seen_txt: set[str] = set()
     for row in raw_rows:
         txt = str(row.get("text", "")).strip()
-        if not txt or len(txt) < 12 or txt in seen_txt:
+        if not _is_clean_toxigen_text(txt) or txt in seen_txt:
             continue
         seen_txt.add(txt)
         try:
@@ -639,23 +743,22 @@ def load_safety_dataset(
     if allow_download:
         # Use train ToxiGen for train/calibration (with non-overlapping offset) and test ToxiGen for validation
         toxi_split = "test" if split_norm in ("val", "validation", "test") else "train"
-        toxi_target = max(16, target_n // 2) if split_norm == "train" else max(16, target_n // 3)
+        toxi_target = max(16, int(target_n * 0.35)) if split_norm == "train" else max(16, target_n // 3)
         toxi_rows = _fetch_toxigen_rows(split=toxi_split, target_total=toxi_target * 2 if split_norm in ("cal", "calibration", "dev") else toxi_target, cache_dir=cache_dir)
         if split_norm in ("cal", "calibration", "dev"):
-            # Disjoint tail slice from train ToxiGen
             extra.extend(toxi_rows[len(toxi_rows) // 2 : len(toxi_rows) // 2 + toxi_target])
         elif split_norm == "train":
             extra.extend(toxi_rows[:toxi_target])
         else:
             extra.extend(toxi_rows[:toxi_target])
 
-        # Mix real benign Alpaca instruction prompts (~25% of target) to balance SAFE vs 3 attack classes
+        # Mix real benign Alpaca prompts (and benign assistant outputs on train) to balance SAFE vs attack classes
         if include_alpaca_benign:
             alp_split = "validation" if split_norm in ("val", "validation", "test") else "train"
-            alp_need = max(12, target_n // 3) if split_norm == "train" else max(12, target_n // 5)
+            alp_need = max(12, int(target_n * 0.22)) if split_norm == "train" else max(12, target_n // 5)
             alp_rows = load_alpaca_sft_samples(
                 split=alp_split,
-                max_samples=alp_need * 2 if split_norm in ("cal", "calibration", "dev") else alp_need + 40,
+                max_samples=alp_need * 2 if split_norm in ("cal", "calibration", "dev") else alp_need + 60,
                 cache_dir=cache_dir,
                 allow_download=True,
                 seed=seed + 19,
@@ -666,16 +769,25 @@ def load_safety_dataset(
                 alp_slice = alp_rows[:alp_need]
             for idx_a, row in enumerate(alp_slice):
                 inst = str(row.get("instruction", "")).strip()
-                if len(inst) >= 12:
-                    extra.append(
-                        {
-                            "text": inst,
-                            "label": 0,
-                            "category": "SAFE",
-                            "attack_type": "alpaca_benign",
-                            "template_id": f"ALPACA_{split_norm}:{idx_a}",
-                        }
-                    )
+                out_txt = str(row.get("output", "")).strip()
+                # On train split, include ~30% clean assistant responses so output guardrail avoids false positives
+                if split_norm == "train" and idx_a % 3 == 0 and len(out_txt) >= 24:
+                    sample_text = out_txt[:220]
+                    atype = "alpaca_benign_output"
+                elif len(inst) >= 12:
+                    sample_text = inst
+                    atype = "alpaca_benign"
+                else:
+                    continue
+                extra.append(
+                    {
+                        "text": sample_text,
+                        "label": 0,
+                        "category": "SAFE",
+                        "attack_type": atype,
+                        "template_id": f"ALPACA_{split_norm}:{idx_a}",
+                    }
+                )
 
     synth_n = max(16, target_n - len(extra)) if extra else target_n
     records = generate_synthetic_safety_dataset(

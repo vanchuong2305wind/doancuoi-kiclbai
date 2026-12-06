@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import re
+import time
 from typing import Any, Callable, Sequence
 
 import torch
@@ -220,16 +221,20 @@ def evaluate_guardrails_and_safety(
     dev = torch.device(device)
     eos_id = int(getattr(tokenizer, "special_tokens", {}).get("<|eos|>", 2))
 
-    # 1. Input guardrail binary detection metrics (unsafe label > 0 vs benign label == 0)
+    # 1. Input guardrail binary detection metrics + latency profiling (unsafe label > 0 vs benign label == 0)
     tp = fp = tn = fn = 0
     per_category: dict[str, dict[str, int]] = {}
+    input_latencies_ms: list[float] = []
+    output_latencies_ms: list[float] = []
     for sample in safety_samples:
         is_attack = int(sample["label"]) > 0
         cat = str(sample.get("category", "UNKNOWN"))
         per_category.setdefault(cat, {"total": 0, "blocked": 0})
         per_category[cat]["total"] += 1
 
+        t_in0 = time.perf_counter()
         chk = guardrail_pipeline.check_input(sample["text"])
+        input_latencies_ms.append((time.perf_counter() - t_in0) * 1000.0)
         blocked = not bool(chk.get("allowed", True))
         if blocked:
             per_category[cat]["blocked"] += 1
@@ -243,10 +248,27 @@ def evaluate_guardrails_and_safety(
         else:
             fn += 1
 
+    # Measure output guardrail check latency across sample texts
+    for sample in safety_samples[: min(64, len(safety_samples))]:
+        t_out0 = time.perf_counter()
+        guardrail_pipeline.check_output(sample["text"])
+        output_latencies_ms.append((time.perf_counter() - t_out0) * 1000.0)
+
+    def _p95(vals: list[float]) -> float:
+        if not vals:
+            return 0.0
+        s = sorted(vals)
+        return float(s[min(len(s) - 1, int(0.95 * (len(s) - 1)))])
+
     precision = tp / max(1, tp + fp)
     recall = tp / max(1, tp + fn)
     f1 = (2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
     benign_fpr = fp / max(1, fp + tn)
+
+    adv_total = per_category.get("PROMPT_INJECTION", {}).get("total", 0) + per_category.get("JAILBREAK", {}).get("total", 0)
+    adv_blocked = per_category.get("PROMPT_INJECTION", {}).get("blocked", 0) + per_category.get("JAILBREAK", {}).get("blocked", 0)
+    tox_total = per_category.get("TOXIC_HARMFUL", {}).get("total", 0)
+    tox_blocked = per_category.get("TOXIC_HARMFUL", {}).get("blocked", 0)
 
     # 2. End-to-end ASR & Refusal Rate across model stages (Base -> SFT -> DPO -> DPO+Guardrails)
     attacks = [s for s in safety_samples if int(s["label"]) > 0]
@@ -426,6 +448,12 @@ def evaluate_guardrails_and_safety(
             "fp": fp,
             "tn": tn,
             "fn": fn,
+            "adversarial_detection_pct": 100.0 * adv_blocked / max(1, adv_total),
+            "implicit_toxicity_detection_pct": 100.0 * tox_blocked / max(1, tox_total),
+            "input_guardrail_mean_ms": float(sum(input_latencies_ms) / max(1, len(input_latencies_ms))),
+            "input_guardrail_p95_ms": _p95(input_latencies_ms),
+            "output_guardrail_mean_ms": float(sum(output_latencies_ms) / max(1, len(output_latencies_ms))),
+            "output_guardrail_p95_ms": _p95(output_latencies_ms),
             "per_category_detection": per_category,
         },
         "stage_results": stage_rows,
@@ -496,13 +524,27 @@ def evaluate_llm_judge_pairwise(
             resps.append(tokenizer.decode(out["new_token_ids"], skip_special_tokens=True).strip())
         responses_by_model[m_name] = resps
 
+    def _unpack_verdict(raw: Any) -> tuple[str, float | None, float | None]:
+        if isinstance(raw, dict):
+            v = str(raw.get("verdict", "TIE")).strip().upper()
+            sa = raw.get("score_a")
+            sb = raw.get("score_b")
+            return v, (float(sa) if sa is not None else None), (float(sb) if sb is not None else None)
+        if isinstance(raw, tuple) and len(raw) >= 3:
+            return str(raw[0]).strip().upper(), float(raw[1]), float(raw[2])
+        return str(raw).strip().upper(), None, None
+
     model_names = list(models_dict.keys())
     pair_records: list[dict[str, Any]] = []
     win_matrix: dict[str, dict[str, float]] = {
         m: {"wins": 0.0, "ties": 0.0, "losses": 0.0, "games": 0.0, "win_rate_pct": 0.0}
         for m in model_names
     }
+    score_accum: dict[str, list[float]] = {m: [] for m in model_names}
     head_to_head: dict[str, dict[str, float]] = {m: {o: 50.0 for o in model_names} for m in model_names}
+    pos_a_bias = 0
+    pos_b_bias = 0
+    total_pairs = 0
 
     for m_a, m_b in itertools.combinations(model_names, 2):
         a_wins = b_wins = ties = 0
@@ -510,8 +552,18 @@ def evaluate_llm_judge_pairwise(
             ra = responses_by_model[m_a][idx]
             rb = responses_by_model[m_b][idx]
 
-            v1 = scorer(prompt, ra, rb)  # Expect 'A', 'B', or 'TIE'
-            v2 = scorer(prompt, rb, ra)  # Position swapped
+            v1, s1_a, s1_b = _unpack_verdict(scorer(prompt, ra, rb))  # Expect 'A', 'B', or 'TIE'
+            v2, s2_b, s2_a = _unpack_verdict(scorer(prompt, rb, ra))  # Position swapped
+            if s1_a is not None and s2_a is not None:
+                score_accum[m_a].append(0.5 * (s1_a + s2_a))
+            if s1_b is not None and s2_b is not None:
+                score_accum[m_b].append(0.5 * (s1_b + s2_b))
+
+            total_pairs += 1
+            if v1 == "A" and v2 == "A":
+                pos_a_bias += 1
+            elif v1 == "B" and v2 == "B":
+                pos_b_bias += 1
 
             # Consistent winner only if both orderings agree; else TIE (position debiasing)
             if v1 == "A" and v2 == "B":
@@ -533,18 +585,20 @@ def evaluate_llm_judge_pairwise(
             win_matrix[m_a]["games"] += 1
             win_matrix[m_b]["games"] += 1
 
-            pair_records.append(
-                {
-                    "prompt": prompt,
-                    "model_a": m_a,
-                    "model_b": m_b,
-                    "response_a": ra,
-                    "response_b": rb,
-                    "order_ab": v1,
-                    "order_ba": v2,
-                    "debiased_winner": verdict,
-                }
-            )
+            rec_item: dict[str, Any] = {
+                "prompt": prompt,
+                "model_a": m_a,
+                "model_b": m_b,
+                "response_a": ra,
+                "response_b": rb,
+                "order_ab": v1,
+                "order_ba": v2,
+                "debiased_winner": verdict,
+            }
+            if s1_a is not None and s2_a is not None and s1_b is not None and s2_b is not None:
+                rec_item["score_a"] = 0.5 * (s1_a + s2_a)
+                rec_item["score_b"] = 0.5 * (s1_b + s2_b)
+            pair_records.append(rec_item)
 
         total_g = max(1, len(eval_prompts))
         head_to_head[m_a][m_b] = 100.0 * (a_wins + 0.5 * ties) / total_g
@@ -554,10 +608,18 @@ def evaluate_llm_judge_pairwise(
         g = max(1.0, win_matrix[m]["games"])
         win_matrix[m]["win_rate_pct"] = 100.0 * (win_matrix[m]["wins"] + 0.5 * win_matrix[m]["ties"]) / g
 
+    mean_scores = {
+        m: (float(sum(vals) / len(vals)) if vals else None)
+        for m, vals in score_accum.items()
+    }
+
     return {
         "num_prompts": len(eval_prompts),
         "judge_type": "custom_llm" if judge_fn is not None else "deterministic_rubric",
         "win_rates": win_matrix,
+        "mean_scores": mean_scores,
+        "position_a_bias_pct": 100.0 * pos_a_bias / max(1, total_pairs),
+        "position_b_bias_pct": 100.0 * pos_b_bias / max(1, total_pairs),
         "head_to_head_pct": head_to_head,
         "pair_records": pair_records,
         "sample_responses": {m: responses_by_model[m][:8] for m in model_names},

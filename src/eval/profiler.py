@@ -9,8 +9,68 @@ from typing import Any, Sequence
 import torch
 
 from src.alignment.lora import apply_lora_to_model, summarize_peft_parameters
+from src.core.kv_cache import DynamicKVCache
 from src.core.primitives import ScratchAdamW
 from src.inference.generator import AutoregressiveGenerator
+
+
+def verify_kv_cache_equivalence(
+    model: torch.nn.Module,
+    prompt_len: int = 64,
+    gen_tokens: int = 32,
+    device: str | torch.device = "cpu",
+) -> dict[str, Any]:
+    """Verify numerical logit equivalence (FP32) and 100% greedy token match between KV Cache ON vs OFF."""
+    dev = torch.device(device)
+    model_f32 = copy.deepcopy(model).float().to(dev).eval()
+    cfg = model_f32.config
+    vocab_size = int(getattr(cfg, "vocab_size", 4096))
+    prompt_ids = _make_prompt_ids(int(prompt_len), vocab_size, dev)
+
+    gen = AutoregressiveGenerator(model_f32)
+    with torch.no_grad():
+        res_on = gen.generate(prompt_ids, max_new_tokens=int(gen_tokens), use_kv_cache=True, temperature=0.0)
+        res_off = gen.generate(prompt_ids, max_new_tokens=int(gen_tokens), use_kv_cache=False, temperature=0.0)
+
+    on_ids = list(res_on["new_token_ids"])
+    off_ids = list(res_off["new_token_ids"])
+    n_tok = min(len(on_ids), len(off_ids))
+    matched = sum(1 for a, b in zip(on_ids[:n_tok], off_ids[:n_tok]) if a == b)
+    exact_match_pct = 100.0 * matched / max(1, n_tok)
+
+    # Step-by-step FP32 logit difference check
+    full_seq = torch.tensor([res_off["output_ids"]], dtype=torch.long, device=dev)
+    cache = DynamicKVCache(
+        n_layers=int(cfg.n_layers),
+        max_batch_size=1,
+        n_kv_heads=int(cfg.n_kv_heads),
+        head_dim=int(cfg.head_dim),
+        init_capacity=max(128, int(full_seq.shape[1]) + 16),
+        dtype=torch.float32,
+        device=dev,
+    )
+    max_diff = 0.0
+    with torch.no_grad():
+        full_logits = model_f32(full_seq)["logits"]
+        prefill_logits = model_f32(full_seq[:, :prompt_len], kv_cache=cache, start_pos=0)["logits"]
+        max_diff = max(max_diff, float((prefill_logits - full_logits[:, :prompt_len, :]).abs().max().item()))
+        for pos in range(prompt_len, int(full_seq.shape[1])):
+            step_logits = model_f32(full_seq[:, pos : pos + 1], kv_cache=cache, start_pos=pos)["logits"]
+            step_diff = float((step_logits[:, 0, :] - full_logits[:, pos, :]).abs().max().item())
+            if step_diff > max_diff:
+                max_diff = step_diff
+
+    del model_f32
+    if dev.type == "cuda":
+        torch.cuda.empty_cache()
+
+    return {
+        "prompt_len": int(prompt_len),
+        "gen_tokens": int(n_tok),
+        "max_abs_logit_diff": float(max_diff),
+        "greedy_exact_match_pct": float(exact_match_pct),
+        "greedy_tokens_matched": int(matched),
+    }
 
 
 def _make_prompt_ids(seq_len: int, vocab_size: int, device: str | torch.device) -> torch.Tensor:

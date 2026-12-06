@@ -299,8 +299,8 @@ class SafetyGuardrailPipeline:
     def calibrate_threshold(
         self,
         val_samples: List[Dict[str, Any]],
-        max_fpr: float = 0.12,
-        candidates: Tuple[float, ...] = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95),
+        max_fpr: float = 0.08,
+        candidates: Tuple[float, ...] = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.88, 0.90, 0.92, 0.95, 0.97, 0.99),
     ) -> Dict[str, float]:
         """Sweep neural decision threshold on a held-out calibration split to maximize F1 under FPR cap."""
         if self.neural_classifier is None or not val_samples:

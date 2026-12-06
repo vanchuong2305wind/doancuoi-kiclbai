@@ -114,7 +114,10 @@ def _load_model_checkpoint(path: Path, vocab_size: int, device: str) -> ScratchL
         cfg = ModelConfig(vocab_size=vocab_size)
         sd = payload.get("state_dict", payload) if isinstance(payload, dict) else payload
     model = ScratchLLM(cfg)
-    model.load_state_dict(sd, strict=False)
+    sd_load = dict(sd) if isinstance(sd, dict) else sd
+    if isinstance(sd_load, dict) and cfg.tie_weights and "lm_head.weight" not in sd_load and "tok_emb.weight" in sd_load:
+        sd_load["lm_head.weight"] = sd_load["tok_emb.weight"]
+    model.load_state_dict(sd_load, strict=False)
     return model.to(device).eval()
 
 

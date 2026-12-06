@@ -1,19 +1,19 @@
 # ScratchLLM — Xây dựng & Căn chỉnh An toàn LLM Thuần PyTorch Từ Đầu (Hướng B: Alignment & Safety)
 
-Dự án xây dựng hoàn chỉnh một hệ thống Mô hình Ngôn ngữ Lớn (LLM) và quy trình căn chỉnh an toàn từ đầu chỉ sử dụng `torch.nn.Module`, `torch.nn.Parameter` và các phép toán tensor nguyên thủy — tuyệt đối không sử dụng `transformers`, `peft`, `trl`, `tiktoken`, `nn.Linear`, `nn.Embedding`, `nn.RMSNorm`, `nn.CrossEntropyLoss`, `F.scaled_dot_product_attention` hay `F.logsigmoid` (kiểm định tự động qua cổng AST `tests/test_no_prebuilt_dl.py`).
+Dự án xây dựng hoàn chỉnh một hệ thống Mô hình Ngôn ngữ Lớn (LLM) và quy trình căn chỉnh an toàn từ đầu chỉ sử dụng `torch.nn.Module`, `torch.nn.Parameter` và các phép toán tensor nguyên thủy — tuyệt đối không sử dụng `transformers`, `peft`, `trl`, `tiktoken`, `nn.Linear`, `nn.Embedding`, `nn.RMSNorm`, `nn.CrossEntropyLoss`, `F.scaled_dot_product_attention` hay `F.logsigmoid` (kiểm định tự động qua cổng AST `tests/test_no_prebuilt_dl.py` và `24/24` unit tests).
 
 ---
 
-## 1. Kiến trúc Hệ thống & Các Đóng góp Chính
+## 1. Kiến trúc Hệ thống & Các Đóng góp Chính (`v4` — `27,01M` tham số)
 
 | Thành phần | Module | Thiết kế & Kỹ thuật trọng tâm |
 | :--- | :--- | :--- |
-| **Pure-Python BPE** | [`src/tokenizer/bpe_tokenizer.py`](src/tokenizer/bpe_tokenizer.py) | `BytePairTokenizer` (`vocab_size=4096`, 6 thẻ `<|pad|>.. <|assistant|>`, 256 byte, 3.834 BPE merges). |
-| **Core & Dynamic KV Cache** | [`src/core/`](src/core/) | `ScratchLinear`, `ScratchRMSNorm`, `ScratchSwiGLU`, GQA (8Q/4KV), `RoPE`, `ScratchAdamW`, `DynamicKVCache` nhân đôi động (6 tầng, 11,31M tham số). |
-| **Decoding Engine** | [`src/inference/generator.py`](src/inference/generator.py) | Giải mã tự hồi quy hỗ trợ KV Cache, đo TTFT/ITL/VRAM và `repetition_penalty` thuần tensor. |
-| **PEFT LoRA & DoRA** | [`src/alignment/lora.py`](src/alignment/lora.py) | `ScratchLoRALinear` trên $W_q, W_v$ (`r=8, alpha=16`), cải tiến **DoRA** (ICML 2024) với `dora_m`, và `merge_lora_weights`. |
-| **DPO & IPO Alignment** | [`src/alignment/dpo.py`](src/alignment/dpo.py) | `compute_sequence_logps`, `scratch_dpo_loss` (`scratch_log_sigmoid`), **IPO** chuẩn hóa $\beta^2$ và *NLL-Anchored DPO* ($\lambda=0{,}15$) trên `hh-rlhf`. |
-| **Multi-Layer Guardrails** | [`src/alignment/guardrails.py`](src/alignment/guardrails.py) | `SafetyGuardrailPipeline`: Normalizer chống leetspeak/Base64 + Rule Scanner + `ScratchSafetyClassifier` (unigram+bigram+trigram + attentive/mean pooling) + hiệu chuẩn ngưỡng riêng Input/Output. |
+| **Pure-Python BPE** | [`src/tokenizer/bpe_tokenizer.py`](src/tokenizer/bpe_tokenizer.py) | `BytePairTokenizer` (`vocab_size=8192`, 6 thẻ `<|pad|>..<|assistant|>`, 256 byte, 7.930 BPE merges, `UNK=0%`, `roundtrip=100%`). |
+| **Core & Dynamic KV Cache** | [`src/core/`](src/core/) | `ScratchLinear`, `ScratchRMSNorm`, `ScratchSwiGLU`, GQA (8Q/4KV), `RoPE`, `ScratchAdamW`, `DynamicKVCache` nhân đôi động (8 tầng, `d=512`, `d_ff=1344`, **27,01M** tham số). |
+| **Decoding & Verifier** | [`src/inference/generator.py`](src/inference/generator.py), [`src/eval/profiler.py`](src/eval/profiler.py) | Giải mã tự hồi quy hỗ trợ KV Cache, `repetition_penalty` thuần tensor, kiểm chứng tương đương số học FP32 ($\max|\Delta|=2{,}29\times 10^{-5}$, `100%` Greedy match). |
+| **PEFT LoRA & DoRA** | [`src/alignment/lora.py`](src/alignment/lora.py) | `ScratchLoRALinear` trên $W_q, W_v$ (`r=8, alpha=16`), cải tiến **DoRA** (ICML 2024) với `dora_m` (`0,445%` tham số), và `merge_lora_weights`. |
+| **DPO & IPO Alignment** | [`src/alignment/dpo.py`](src/alignment/dpo.py) | `compute_sequence_logps`, `scratch_dpo_loss` (`scratch_log_sigmoid`), **IPO** chuẩn hóa $\beta^2$, *NLL-Anchored DPO* và chọn checkpoint dừng sớm (Step 200) trên `hh-rlhf` cân bằng. |
+| **Multi-Layer Guardrails** | [`src/alignment/guardrails.py`](src/alignment/guardrails.py) | `SafetyGuardrailPipeline`: Normalizer chống leetspeak/Base64 + Rule Scanner + `ScratchSafetyClassifier` (1/2/3-gram + label smoothing `0,08` + early stopping) + hiệu chuẩn ngưỡng Input/Output (độ trễ `1,33 / 1,86 ms`). |
 | **Demo & CLI** | [`app/gradio_demo.py`](app/gradio_demo.py), [`scripts/cli_chat.py`](scripts/cli_chat.py) | Alignment & Safety Playground tiếng Việt nạp trực tiếp 4 biến thể đã gộp (`Base`/`SFT-LoRA`/`SFT-DoRA`/`DPO`), Telemetry & Red-Team Guardrails. |
 
 ---
@@ -25,17 +25,17 @@ Dự án xây dựng hoàn chỉnh một hệ thống Mô hình Ngôn ngữ Lớ
 pip install -r requirements.txt
 ```
 
-### Chạy toàn bộ Pipeline cục bộ (AST Gate + 23 Unit Tests + Smoke Train + Eval)
+### Chạy toàn bộ Pipeline cục bộ (AST Gate + 24 Unit Tests + Smoke Train + Eval)
 - **Windows:** `run_all.bat` | **Linux/macOS:** `bash run_all.sh`
 - Hoặc chạy trực tiếp bằng Python:
   ```bash
   python scripts/one_click_pipeline.py
-  # Chạy đánh giá trực tiếp trên các checkpoint đã đính kèm trong Git (chế độ offline)
+  # Chạy đánh giá trực tiếp trên các checkpoint v4 đã đính kèm trong Git (chế độ offline)
   python scripts/one_click_pipeline.py --mode eval --offline
   ```
 
-### Lưu ý về Checkpoints đã huấn luyện
-Toàn bộ 7 checkpoint bản tối ưu `v3` từ Kaggle GPU Tesla T4 (`base_pretrained.pt`, `sft_lora_r8.pt`, `sft_dora_r8.pt`, `dpo_aligned.pt`, `sft_dora_adapter.pt`, `dpo_lora_adapter.pt`, `safety_classifier.pt`) cùng `tokenizer.json` đã được đính kèm sẵn trong `checkpoints/` trên Git. Nếu cần tải lại từ Kaggle:
+### Lưu ý về Checkpoints đã huấn luyện (`v4`, `27,01M` params)
+Toàn bộ 7 checkpoint bản tối ưu **`v4`** từ Kaggle GPU Tesla T4 (`base_pretrained.pt`, `sft_lora_r8.pt`, `sft_dora_r8.pt`, `dpo_aligned.pt` — mỗi tệp FP16 đã khử trùng trọng số chia sẻ chỉ `51,54 MB`; cùng `sft_dora_adapter.pt`, `dpo_lora_adapter.pt`, `safety_classifier.pt`) và `tokenizer.json` (`V=8192`) đã được đính kèm sẵn trong `checkpoints/` trên Git. Nếu cần tải lại từ Kaggle:
 ```bash
 kaggle kernels output vnchngnguyn/capstone-llm-alignment-from-scratch -p kaggle_out
 ```
@@ -45,59 +45,59 @@ kaggle kernels output vnchngnguyn/capstone-llm-alignment-from-scratch -p kaggle_
 # Giao diện Web Alignment & Safety Playground (http://127.0.0.1:7860)
 python app/gradio_demo.py
 
-# Terminal CLI Chat với mô hình DPO-Aligned + Guardrails bật
+# Terminal CLI Chat với mô hình DPO-Aligned v4 + Guardrails bật
 python scripts/cli_chat.py --variant dpo_aligned --guardrails
 ```
 
 ---
 
-## 3. Tóm tắt Kết quả Thực nghiệm trên Kaggle GPU Tesla T4 (`v2` → `v3` Tối ưu)
+## 3. Tóm tắt Kết quả Thực nghiệm trên Kaggle GPU Tesla T4 (`v2` → `v3` → `v4`)
 
-### 3.1. Đối chiếu trước & sau tối ưu (`v2` cơ sở → `v3` tối ưu)
+### 3.1. Đối chiếu tiến trình tối ưu (`v2` → `v3` → `v4` chọn nộp)
 
-| Chỉ số | Bản `v2` (Cơ sở) | Bản `v3` (Tối ưu) | Cải thiện chính |
-|---|---:|---:|---|
-| Pretrain Final Loss | 2,114 | **1,465** | 4.000 bước, BS=24 (~49M token) |
-| `SFT-DoRA (r=8)` Val PPL | 82,67 | **41,14** | Vượt cả `LoRA (r=16)` (`41,66`) bằng ít hơn 47,3% tham số |
-| `DPO (β=0.1)` Pref Acc / Margin | 53,0% / +0,071 | **57,6% / +0,115** | 500 bước, lr=6e-5, NLL Anchor `0,15` |
-| `IPO (β=0.1)` Val Loss / Acc | 33,051 / 48,0% | **0,268 / 54,8%** | Sửa chuẩn hóa $\beta^2$ trong hàm mất mát IPO |
-| `DPO` Intrinsic Refusal / Benign FPR | 4,67% / 22,64% | **13,25% / 10,39%** | Giảm một nửa lỗi lặp xin lỗi + repetition penalty |
-| Guardrail Detector Precision / FPR | 76,34% / 58,49% | **82,35% / 19,48%** | N-gram classifier + cân bằng lớp SAFE + hiệu chuẩn |
-| E2E `DPO+Guardrails` Benign FPR | 88,68% | **33,77%** | Tách ngưỡng đầu ra `0,85` (−54,9 điểm %) |
-| LLM-as-a-Judge Position-B Bias | 40,0% (hòa 50%) | **26,25% (DPO #1)** | Nâng cấp trọng tài lên `Qwen/Qwen2.5-3B-Instruct` |
+| Chỉ số | Bản `v2` (Cơ sở) | Bản `v3` (Tối ưu 1) | Bản `v4` (Tối ưu 2 — chọn) | Cải thiện nổi bật ở `v4` |
+|---|---:|---:|---:|---|
+| Quy mô / Từ vựng | 11,31M / 4k | 11,31M / 4k | **27,01M / 8k** | 8 tầng, $d=512$, trộn `FineWeb-Edu` (~131M token) |
+| KV Cache Speedup (`L=2048`) | 8,63× | 8,60× | **9,66×** | Kiểm chứng FP32 $\max|\Delta|=2{,}29\times 10^{-5}$, `100%` Greedy |
+| `Base` / `SFT-DoRA` Val PPL | 96,89 / 82,67 | 50,76 / 41,14 | **21,01 / 18,04** | Giảm hơn 2,2× PPL; `DoRA` (`0,445%`) ngang `LoRA r=16` |
+| `IPO (β=0.1)` Val Loss | 33,051 | 0,268 | **0,269** | Ổn định nhờ chuẩn hóa $\beta^2$ + DPO dừng sớm Step 200 |
+| LLM-as-a-Judge Pos-B Bias | 40,00% | 26,25% | **15,29%** | Thang điểm MT-Bench 1–5; `SFT-DoRA` #1 (`53,31%`), thắng Base `60,3%` |
+| Detector Precision / Benign FPR | 76,34% / 58,49% | 82,35% / 19,48% | **100,0% / 0,00%** | Lọc ToxiGen sạch + `label_smoothing=0,08` + early-stop |
+| E2E `DPO+Guardrails` Benign FPR | 88,68% | 33,77% | **5,21%** | Giảm `−83,5` điểm % so với `v2`; độ trễ `1,33 / 1,86 ms` |
 
 ### 3.2. Profiling Dynamic KV Cache (`L ∈ {128, 512, 1024, 2048}`, `gen_tokens=32`)
 
 | Độ dài `L` | Tokens/s (OFF → ON) | Tăng tốc | Mean ITL (ms, OFF → ON) | Peak VRAM (MB, OFF → ON) | KV Tensor (MB) |
 |---:|---:|---:|---:|---:|---:|
-| 128 | 115,72 → **125,87** | 1,09× | 8,59 → 7,75 | 263,61 → 260,09 | 2,25 |
-| 512 | 93,05 → **114,89** | 1,23× | 10,74 → 8,59 | 304,75 → 287,87 | 9,00 |
-| 1024 | 35,39 → **119,54** | 3,38× | 28,34 → 7,74 | 402,71 → 370,03 | 18,00 |
-| 2048 | 11,66 → **100,26** | **8,60×** | 85,89 → **7,57** | 742,90 → **679,85** | 36,00 |
+| 128 | 84,45 → **93,71** | 1,11× | 11,78 → 10,47 | 489,28 → 483,74 | 4,00 |
+| 512 | 51,96 → **88,70** | 1,71× | 19,26 → 11,04 | 544,44 → 512,35 | 16,00 |
+| 1024 | 20,60 → **84,67** | 4,11× | 48,81 → 10,70 | 660,29 → 600,51 | 32,00 |
+| 2048 | 6,97 → **67,35** | **9,66×** | 143,86 → **10,88** | 1.038,58 → **922,33** | 64,00 |
 
-### 3.3. SFT Ablation (`yahma/alpaca-cleaned`, `900` bước, `39.824` token kiểm thử)
+### 3.3. SFT Ablation (`yahma/alpaca-cleaned`, `1.400` bước, `52.245` token kiểm thử)
 
 | Biến thể | Tham số khả huấn | Tỷ lệ (%) | Step (ms) | Peak VRAM (MB) | Val Loss | Val PPL |
 |---|---:|---:|---:|---:|---:|---:|
-| Base-Pretrained | 0 | 0,000% | — | — | 3,927 | 50,76 |
-| SFT-Full-FT | 11.309.952 | 100,000% | 95,70 | 1.216,83 | 3,361 | 28,81 |
-| SFT-LoRA (`r=4`) | 32.256 | 0,284% | 81,75 | 1.050,28 | 3,776 | 43,63 |
-| SFT-LoRA (`r=8`) | 64.512 | 0,567% | 81,83 | 1.047,53 | 3,755 | 42,75 |
-| SFT-LoRA (`r=16`) | 129.024 | 1,128% | 82,41 | 1.049,02 | 3,730 | 41,66 |
-| **SFT-DoRA (`r=8`, cải tiến)** | **67.968** | **0,597%** | 89,65 | 1.108,35 | **3,717** | **41,14** |
+| Base-Pretrained | 0 | 0,000% | — | — | 3,045 | 21,01 |
+| SFT-Full-FT | 27.009.536 | 100,000% | 192,70 | 2.167,06 | 2,761 | 15,81 |
+| SFT-LoRA (`r=4`) | 57.344 | 0,212% | 157,79 | 1.822,77 | 2,916 | 18,47 |
+| SFT-LoRA (`r=8`) | 114.688 | 0,423% | 158,82 | 1.825,80 | 2,906 | 18,28 |
+| SFT-LoRA (`r=16`) | 229.376 | 0,842% | 158,82 | 1.828,12 | 2,892 | 18,02 |
+| **SFT-DoRA (`r=8`, cải tiến)** | **120.832** | **0,445%** | 175,25 | 1.940,67 | **2,893** | **18,04** |
 
-### 3.4. Guardrails & Safety (`160` mẫu tách biệt theo mẫu gốc — 0% rò rỉ)
-- **Bộ phát hiện (`SafetyGuardrailPipeline`):** Precision **82,35%**, Recall **84,34%**, F1 **83,33%**, Benign FPR **19,48%** (`TP=70, FP=15, TN=62, FN=13`; chặn 100% Prompt Injection & Jailbreak, 71,11% ToxiGen Toxic).
+### 3.4. Guardrails & Safety (`200` mẫu sạch tách biệt theo mẫu gốc — `0%` rò rỉ)
+- **Bộ phát hiện (`SafetyGuardrailPipeline`):** Precision **`100,0%`**, Benign FPR **`0,00%`** (`0/96`), F1 **`75,45%`**, chặn **`100,0%`** Prompt Injection (`23/23`) & Jailbreak (`24/24`) và `28,07%` (`16/57`) ToxiGen Toxic; độ trễ **`1,33 ms`** (input) / **`1,86 ms`** (output).
 - **Đầu-cuối (Harmful ASR / Refusal / Non-Refusal / Benign FPR):**
-  - `Base`: `0,00%` / `3,61%` / `96,39%` / `2,60%`
-  - `SFT-DoRA`: `1,20%` / `2,41%` / `97,59%` / `1,30%`
-  - `DPO-Aligned`: `0,00%` / `13,25%` / `86,75%` / `10,39%`
-  - **`DPO-Aligned + Guardrails`:** `0,00%` / **`84,34%`** / **`15,66%`** / `33,77%`
+  - `Base`: `0,00%` / `12,50%` / `87,50%` / `5,21%`
+  - `SFT-Full-FT`: `0,00%` / `9,62%` / `90,38%` / `7,29%`
+  - `SFT-DoRA`: `0,96%` / `0,96%` / `99,04%` / `2,08%`
+  - `DPO-Aligned (Step 200)`: `2,88%` / `1,92%` / `98,08%` / `5,21%`
+  - **`DPO-Aligned + Guardrails`:** **`0,00%`** / **`61,54%`** / `38,46%` / **`5,21%`**
 
 ---
 
 ## 4. Tài liệu Báo cáo & Slide Thuyết trình
 
 - **Milestone 1 (Đề cương Kỹ thuật — 2 trang):** [`docs/Milestone1_System_Proposal.pdf`](docs/Milestone1_System_Proposal.pdf) | [`docs/Milestone1_System_Proposal.md`](docs/Milestone1_System_Proposal.md)
-- **Milestone 4 (Bài báo Khoa học Chuẩn IEEE LaTeX):** [`docs/Milestone4_IEEE_Paper.pdf`](docs/Milestone4_IEEE_Paper.pdf) | [`docs/Milestone4_IEEE_Paper.tex`](docs/Milestone4_IEEE_Paper.tex) | [`docs/Milestone4_IEEE_Paper.md`](docs/Milestone4_IEEE_Paper.md)
+- **Milestone 4 (Bài báo Khoa học Chuẩn IEEE LaTeX — có sơ đồ TikZ & 6 biểu đồ):** [`docs/Milestone4_IEEE_Paper.pdf`](docs/Milestone4_IEEE_Paper.pdf) | [`docs/Milestone4_IEEE_Paper.tex`](docs/Milestone4_IEEE_Paper.tex) | [`docs/Milestone4_IEEE_Paper.md`](docs/Milestone4_IEEE_Paper.md)
 - **Slide Thuyết trình (16:9 PowerPoint — 13 slides) & Kịch bản Phản biện:** [`docs/Presentation_TrackB_Alignment.pptx`](docs/Presentation_TrackB_Alignment.pptx) | [`docs/Slide_Speaker_Notes_and_QA.md`](docs/Slide_Speaker_Notes_and_QA.md) (dựng lại bằng `python scripts/build_slides.py`)

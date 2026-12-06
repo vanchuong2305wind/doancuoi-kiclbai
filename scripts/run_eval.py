@@ -41,7 +41,10 @@ def load_checkpoint_model(ckpt_path: Path, device: str) -> ScratchLLM:
     payload = torch.load(ckpt_path, map_location=device, weights_only=False)
     cfg = ModelConfig(**payload["config"])
     model = ScratchLLM(cfg)
-    model.load_state_dict(payload["state_dict"])
+    sd = dict(payload["state_dict"])
+    if cfg.tie_weights and "lm_head.weight" not in sd and "tok_emb.weight" in sd:
+        sd["lm_head.weight"] = sd["tok_emb.weight"]
+    model.load_state_dict(sd)
     model.to(device)
     model.eval()
     return model

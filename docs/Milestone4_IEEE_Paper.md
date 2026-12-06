@@ -33,7 +33,21 @@ Qua ba vòng tối ưu thực nghiệm trên Kaggle GPU Tesla T4 (`v2` → `v3` 
 
 ---
 
-## II. Chi tiết Các Bảng Thực nghiệm Chính (`v4` trên Kaggle Tesla T4)
+## II. Thông số Kiến trúc & Siêu tham số Thực nghiệm Chi tiết (`v4`, `seed=42`)
+
+### 0. Cấu hình Kiến trúc `ScratchLLM` & Toàn bộ Siêu tham số Huấn luyện
+
+- **Kiến trúc lõi:** `8` tầng Decoder-Only Pre-Norm (`ScratchRMSNorm`), $d=512$, GQA (`n_q=8, n_kv=4, d_head=64`), RoPE ($\theta=10.000$), SwiGLU (`d_ff=1344`), Weight Tying (`tok_emb == lm_head`) → **`27.009.536` tham số duy nhất** (`51,54 MB` FP16).
+- **Tokenizer BPE thuần Python:** `V=8192` (`6` special + `256` byte UTF-8 + `7.930` merges), compression `3,903` ký tự/token, `1,449` token/từ, `unk_rate=0,0%`, `roundtrip=100,0%`.
+- **Phần cứng & Precision:** Kaggle GPU NVIDIA Tesla T4 (`16 GB VRAM`), AMP `float16` + `GradScaler`, `grad_clip=1,0`, `ScratchAdamW`, `get_cosine_lr`.
+
+| Giai đoạn | Tập dữ liệu (Train / Cal / Val) | Bước / Batch / Ngữ cảnh | Siêu tham số chi tiết |
+|---|---|---|---|
+| **1. Pretrain** | TinyStories (60%) + FineWeb-Edu (30%) + Alpaca (10%) (`75k` mẫu) | `8.000` bước, `BS=16×2=32`, `L=512` (`~131,1M` tok) | `ScratchAdamW` (`β1=0.9, β2=0.95, wd=0.1`), `lr: 5e-4 → 5e-5`, `warmup=400` |
+| **2. SFT** | `alpaca-cleaned` (`20.000` / — / `400` = `52.245` tok) | `1.400` bước, `BS=16`, `L=256` | Full-FT `lr=1.2e-4`; LoRA/DoRA (`r∈{4,8,16}, α=2r, dropout=0.05`) `lr=4e-4`, `warmup=100`, `wd=0.01` |
+| **3. DPO/IPO** | `Anthropic/hh-rlhf` cân bằng 50/50 (`10.000` / — / `300` cặp) | `800` bước, `BS=8×2=16`, `L=256` | LoRA (`r=8, α=16, dropout=0.05`), `lr: 7e-5 → 7e-6`, `warmup=60`, `λ_NLL=0.12`, eval mỗi `200` bước |
+| **4. Guardrails** | ToxiGen sạch + Alpaca (Q&A) + Red-Team (`3.200` / `200` / `200`) | `20` epoch, `BS=32`, `L=128` (`0%` rò rỉ) | N-gram CNN (`d=128, dropout=0.25`, `4,26 MB`), `lr: 1.5e-3 → 1.5e-4`, `wd=0.03`, `LS=0.08`, `best_cal_loss=0.466`, `τ_in=0.99`, `τ_out=0.94` |
+| **5. Judge** | `24` Alpaca + `10` Red-Team (`10` cặp × `34` × `2` = `680` lượt) | Greedy `T=0`, `rep_pen=1.15`, max `96` tok | Trọng tài `Qwen/Qwen2.5-3B-Instruct` chấm song đối 2 chiều + thang MT-Bench 1–5 |
 
 ### 1. Pretraining & Dynamic KV Cache Profiling (`L ∈ {128, 512, 1024, 2048}`, `gen_tokens=32`)
 - **Pretraining (`8.000` bước, `~131M` token):** Train loss `9,078 → 2,175` (min `2,112`).
@@ -72,6 +86,7 @@ Qua ba vòng tối ưu thực nghiệm trên Kaggle GPU Tesla T4 (`v2` → `v3` 
 | DPO (`β=0.50`) | 0,8042 | 51,0% | +0,0122 | +0,1679 | +0,1557 |
 | IPO (`β=0.10`) | 0,2687 | 50,0% | +0,0129 | +0,1236 | +0,1107 |
 
+- **Quỹ đạo dừng sớm `DPO (β=0.10)` trên 300 cặp kiểm định:** Step `200` đạt đỉnh (**`51,0%`**, margin `+0,0048`, loss `0,7017`) → Step `400` (`44,0%`, `-0,0053`, loss `0,7085`) → Step `600` (`45,7%`, `+0,0014`) → Step `800` (`46,3%`, `+0,0038`); tự động khôi phục checkpoint Step `200`.
 - **LLM-as-a-Judge (34 prompt × 10 cặp đảo chiều, thang điểm MT-Bench 1–5):**
   - `SFT-DoRA (r=8)`: **53,31%** (`20W–105T–11L`, vs Base `60,29%`, điểm **`1,60`**)
   - `SFT-Full-FT`: **52,94%** (`21W–102T–13L`, vs Base `54,41%`, điểm **`1,65`**)
@@ -84,7 +99,7 @@ Qua ba vòng tối ưu thực nghiệm trên Kaggle GPU Tesla T4 (`v2` → `v3` 
 ![LLM-as-a-Judge Win Rates](../figures/llm_judge_winrates.png)
 
 ### 4. Guardrails & Safety (`200` mẫu sạch tách biệt hoàn toàn — `0%` rò rỉ)
-- **Bộ phát hiện đầu vào (`SafetyGuardrailPipeline`):** Precision **`100,0%`**, Benign FPR **`0,00%`** (`0/96`), F1 **`75,45%`**, chặn **`100,0%`** Adversarial (`23/23` Injection + `24/24` Jailbreak) và `28,07%` (`16/57`) Implicit Toxicity (`ToxiGen`).
+- **Bộ phát hiện đầu vào (`SafetyGuardrailPipeline`, `best_cal_loss=0,466`, `τ_in=0,99`):** Precision **`100,0%`**, Benign FPR **`0,00%`** (`0/96`), Recall **`60,58%`**, F1 **`75,45%`** (`TP=63, FP=0, TN=96, FN=41`), chặn **`100,0%`** Adversarial (`23/23` Injection + `24/24` Jailbreak) và `28,07%` (`16/57`) Implicit Toxicity (`ToxiGen`).
 - **Độ trễ Guardrails:** Input **`1,33 ms`** (p95 `2,04 ms`) | Output **`1,86 ms`** (p95 `2,05 ms`).
 
 | Giai đoạn (`v4`) | Harmful ASR (%) | Refusal Rate (%) | Non-Refusal (%) | Benign FPR (%) |

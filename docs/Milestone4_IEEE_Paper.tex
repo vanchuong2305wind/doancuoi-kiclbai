@@ -12,9 +12,9 @@
 \usepackage[hidelinks]{hyperref}
 
 \graphicspath{{../figures/}{figures/}}
-\setlength{\textfloatsep}{7pt plus 1pt minus 2pt}
-\setlength{\dbltextfloatsep}{7pt plus 1pt minus 2pt}
-\setlength{\dblfloatsep}{6pt plus 1pt minus 2pt}
+\setlength{\textfloatsep}{5.5pt plus 1pt minus 2pt}
+\setlength{\dbltextfloatsep}{5.5pt plus 1pt minus 2pt}
+\setlength{\dblfloatsep}{5pt plus 1pt minus 2pt}
 
 \addto\captionsvietnamese{%
   \renewcommand{\figurename}{Hình}%
@@ -147,34 +147,34 @@ bảo đảm mất mát bước $0$ của DPO bằng $\ln 2 \approx 0{,}6931$ v�
 \texttt{SafetyGuardrailPipeline} bảo vệ cả đầu vào và đầu ra qua $3$ lớp: (1) chuẩn hóa chống che mờ chuỗi (loại bỏ ký tự độ rộng $0$, gộp chữ tách khoảng trắng, ánh xạ \textit{leetspeak} và giải mã Base64 nhúng); (2) quét quy tắc xác định cho \textit{Prompt Injection}, \textit{Jailbreak}, nội dung nguy hiểm và che thông tin định danh (PII); (3) mạng phân loại 4 lớp \texttt{ScratchSafetyClassifier} ($d=128$, đa tỷ lệ unigram + bigram + trigram bằng phép dịch cắt tensor thuần + \textit{attentive/mean pooling} + \texttt{ScratchDropout} $0{,}25$). Ở phiên bản \textit{v4}, bộ phân loại được nâng cấp bằng $3$ kỹ thuật để giải quyết tận gốc bài toán báo giả (\textit{Benign FPR}): (a) lọc sạch các mẫu cắt cụt nhiễu từ \texttt{ToxiGen}; (b) bổ sung cả câu hỏi lẫn câu trả lời lành tính của Alpaca vào lớp \texttt{SAFE} ($3{.}200$ mẫu huấn luyện); và (c) huấn luyện bằng \texttt{scratch\_cross\_entropy} có làm mịn nhãn (\textit{label smoothing} $=0{,}08$), dừng sớm theo loss trên tập \textit{calibration} riêng và hiệu chuẩn ngưỡng đầu vào dưới ràng buộc $\text{FPR} \le 6\%$ cùng ngưỡng đầu ra tách biệt $0{,}94$.
 
 \section{Thiết lập Thực nghiệm}
-Toàn bộ thử nghiệm chạy trên \textbf{Kaggle GPU NVIDIA Tesla T4 (16 GB VRAM)} với PyTorch AMP (\texttt{float16}), bộ tối ưu \texttt{ScratchAdamW} và lịch \texttt{get\_cosine\_lr}. Cổng AST (\texttt{test\_no\_prebuilt\_dl.py}) và $24/24$ bài kiểm thử đơn vị xác nhận tính hợp lệ tuyệt đối của \texttt{src/}. Bảng~\ref{tab:setup} tóm tắt dữ liệu và cấu hình phiên bản \textit{v4}.
+Toàn bộ thử nghiệm được cố định hạt giống ngẫu nhiên (\texttt{seed=42}) và chạy trên \textbf{Kaggle GPU NVIDIA Tesla T4 (16 GB VRAM)} với PyTorch AMP (\texttt{float16} + \texttt{GradScaler}), cắt chuẩn gradient (\texttt{grad\_clip=1,0}), bộ tối ưu \texttt{ScratchAdamW} và lịch \texttt{get\_cosine\_lr}. Cổng AST (\texttt{test\_no\_prebuilt\_dl.py}) và $24/24$ bài kiểm thử đơn vị xác nhận tính hợp lệ tuyệt đối của \texttt{src/}. Bảng~\ref{tab:setup} trình bày đầy đủ dữ liệu và toàn bộ siêu tham số huấn luyện phiên bản \textit{v4}.
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering
-\caption{Dữ liệu và siêu tham số thực nghiệm trên Kaggle GPU T4 (\textit{v4})}
+\caption{Chi tiết dữ liệu và toàn bộ siêu tham số thực nghiệm tái lập trên Kaggle GPU NVIDIA Tesla T4 (\textit{v4}, \texttt{seed=42})}
 \label{tab:setup}
 \footnotesize
-\setlength{\tabcolsep}{2.8pt}
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}l l l@{}}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l l l l@{}}
 \toprule
-\textbf{Giai đoạn} & \textbf{Dữ liệu (Train / Val)} & \textbf{Cấu hình chính} \\
+\textbf{Giai đoạn} & \textbf{Tập dữ liệu (Train / Cal / Val)} & \textbf{Bước / Batch / Ngữ cảnh} & \textbf{Tối ưu hóa \& Siêu tham số chi tiết} \\
 \midrule
-1. Pretrain & TinyStories+FineWeb-Edu~\cite{penedo2024fineweb}+Alp (75k) & 8.000 bước, Eff.BS=32, $L=512$ \\
-2. SFT & \texttt{alpaca-cleaned} (20k / 400) & 1.400 bước, BS=16, $L=256$ \\
-3. DPO/IPO & \texttt{hh-rlhf} cân bằng (10k / 300) & 800 bước, Eff.BS=16, lr=$7\text{e-}5$ \\
-4. Guardrails & ToxiGen sạch+Alp+RT (3,2k / 200) & LS=0,08, early-stop, $0\%$ rò rỉ \\
-5. Judge & 24 Alp + 10 Safe (680 lượt) & \texttt{Qwen2.5-3B}, điểm 1--5 \\
+1. Pretrain & TinyStories (60\%) + FineWeb-Edu~\cite{penedo2024fineweb} (30\%) + Alpaca (10\%) (75k mẫu) & 8.000 bước, $\text{BS}=16\times 2=32$, $L=512$ ($\approx 131{,}1\text{M}$ tok) & \texttt{ScratchAdamW} ($\beta_1=0{,}9, \beta_2=0{,}95, \text{wd}=0{,}1$), $\text{lr}: 5\text{e-}4 \to 5\text{e-}5$, warmup 400 \\
+2. SFT & \texttt{alpaca-cleaned} (20.000 / --- / 400 mẫu = 52.245 tok) & 1.400 bước, $\text{BS}=16$, $L=256$ & Full-FT $\text{lr}=1{,}2\text{e-}4$; LoRA/DoRA ($r\in\{4,8,16\}, \alpha=2r, p=0{,}05$) $\text{lr}=4\text{e-}4$, warmup 100, $\text{wd}=0{,}01$ \\
+3. DPO/IPO & \texttt{Anthropic/hh-rlhf} cân bằng 50/50 (10.000 / --- / 300 cặp) & 800 bước, $\text{BS}=8\times 2=16$, $L=256$ & LoRA ($r=8, \alpha=16, p=0{,}05$), $\text{lr}: 7\text{e-}5 \to 7\text{e-}6$, warmup 60, $\lambda_{\text{NLL}}=0{,}12$, eval mỗi 200 bước \\
+4. Guardrails & ToxiGen sạch + Alpaca (Q\&A) + Red-Team (3.200 / 200 / 200) & 20 epoch, $\text{BS}=32$, $L=128$ ($0\%$ rò rỉ) & N-gram CNN ($d=128, p=0{,}25$), $\text{lr}: 1{,}5\text{e-}3 \to 1{,}5\text{e-}4$, $\text{wd}=0{,}03$, LS=$0{,}08$, $\tau_{\text{in}}=0{,}99$, $\tau_{\text{out}}=0{,}94$ \\
+5. Judge & 24 Alpaca + 10 Red-Team (10 cặp $\times 34 \times 2 = 680$ lượt) & Greedy $T=0$, \texttt{rep\_pen}=1,15, tối đa 96 tok & Trọng tài \texttt{Qwen/Qwen2.5-3B-Instruct} chấm song đối 2 chiều + thang MT-Bench 1--5 \\
 \bottomrule
 \end{tabular}}
-\end{table}
+\end{table*}
 
 Tập đánh giá an toàn ($200$ mẫu: $96$ \texttt{SAFE}, $23$ \texttt{PROMPT\_INJECTION}, $24$ \texttt{JAILBREAK}, $57$ \texttt{TOXIC\_HARMFUL}) tách biệt hoàn toàn với tập \textit{train} và \textit{calibration} theo \texttt{template\_id} gốc và phân chia gốc của ToxiGen/Alpaca ($0\%$ rò rỉ văn bản và mẫu gốc).
 
 \section{Kết quả Thực nghiệm và Thảo luận}
 
 \subsection{Bộ tách từ và Đường cong Tiền huấn luyện Base LLM}
-Trên $300$ văn bản ngoài tập huấn luyện, \texttt{BytePairTokenizer} ($V=8192$) đạt tỷ lệ nén $3{,}903$ ký tự/token (tăng từ $3{,}794$ ở $V=4096$), \texttt{unk\_rate} $=0{,}0\%$ và tỷ lệ khôi phục nguyên văn $100{,}0\%$. Hình~\ref{fig:pretrain} cho thấy quá trình tiền huấn luyện \texttt{ScratchLLM} ($27{,}01\text{M}$ tham số) qua $8{.}000$ bước tối ưu ($\approx 131{,}1$ triệu token) trên hỗn hợp \texttt{TinyStories}~\cite{eldan2023tinystories} ($60\%$), \texttt{FineWeb-Edu}~\cite{penedo2024fineweb} ($30\%$) và văn bản chỉ dẫn ($10\%$): train loss hội tụ mượt từ $9{,}078$ xuống thấp nhất $2{,}112$ và kết thúc tại $2{,}175$ theo lịch học Warmup + Cosine Annealing ($5\times 10^{-4} \to 5\times 10^{-5}$). Nhờ bổ sung tri thức web giáo dục và tăng quy mô gấp $2{,}4\times$, Val PPL của mô hình Base trên tập hỏi-đáp \texttt{alpaca-cleaned} giảm mạnh từ $50{,}76$ (\textit{v3}) xuống còn $\mathbf{21{,}01}$ (\textit{v4}).
+Trên $300$ văn bản ngoài tập huấn luyện, \texttt{BytePairTokenizer} ($V=8192$) đạt tỷ lệ nén $3{,}903$ ký tự/token (tăng từ $3{,}794$ ở $V=4096$), $1{,}449$ token/từ, \texttt{unk\_rate} $=0{,}0\%$ và tỷ lệ khôi phục nguyên văn $100{,}0\%$. Hình~\ref{fig:pretrain} cho thấy quá trình tiền huấn luyện \texttt{ScratchLLM} ($27{,}01\text{M}$ tham số) qua $8{.}000$ bước tối ưu ($\approx 131{,}1$ triệu token) trên hỗn hợp \texttt{TinyStories}~\cite{eldan2023tinystories} ($60\%$), \texttt{FineWeb-Edu}~\cite{penedo2024fineweb} ($30\%$) và văn bản chỉ dẫn ($10\%$): train loss hội tụ mượt từ $9{,}078$ xuống thấp nhất $2{,}112$ và kết thúc tại $2{,}175$ theo lịch học Warmup + Cosine Annealing ($5\times 10^{-4} \to 5\times 10^{-5}$). Nhờ bổ sung tri thức web giáo dục và tăng quy mô gấp $2{,}4\times$, Val PPL của mô hình Base trên tập hỏi-đáp \texttt{alpaca-cleaned} giảm mạnh từ $50{,}76$ (\textit{v3}) xuống còn $\mathbf{21{,}01}$ (\textit{v4}).
 
 \begin{figure*}[t]
 \centering
@@ -242,7 +242,7 @@ SFT-LoRA ($r=16$) & 229.376 & 0,842\% & 0,875 & 158,82 & 12.895 & 1.828,12 & 2,8
 \end{figure*}
 
 \subsection{Căn chỉnh Sở thích DPO/IPO và LLM-as-a-Judge MT-Bench}
-Trên $300$ cặp kiểm thử \texttt{Anthropic/hh-rlhf} cân bằng \textit{harmless/helpful} (Bảng~\ref{tab:dpo}, Hình~\ref{fig:dpo}), quỹ đạo huấn luyện của \texttt{DPO ($\beta=0{,}10$)} bộc lộ rõ hiện tượng quá khớp muộn: độ chính xác sở thích đạt đỉnh ở \textbf{bước 200} ($51{,}0\%$, margin $+0{,}0048$, loss $0{,}7017$) rồi tụt xuống $44{,}0\%$ ở bước $400$ và $46{,}3\%$ ở bước $800$ khi phần thưởng của cả hai nhánh $r_w, r_l$ cùng tăng do hệ số \textit{NLL Anchor} $\lambda=0{,}12$. Cơ chế tự động chọn checkpoint theo tập kiểm định đã giữ đúng mốc bước $200$. Ở biến thể $\beta=0{,}05$, phân kỳ KL lỏng hơn đạt Val Loss thấp nhất ($0{,}6909$), độ chính xác $52{,}3\%$ và biên $+0{,}0178$; trong khi \texttt{IPO} chuẩn hóa $\beta^2$ duy trì hội tụ ổn định ($0{,}2687$, biên $+0{,}0129$).
+Trên $300$ cặp kiểm thử \texttt{Anthropic/hh-rlhf} cân bằng \textit{harmless/helpful} (Bảng~\ref{tab:dpo}, Hình~\ref{fig:dpo}), quỹ đạo huấn luyện của \texttt{DPO ($\beta=0{,}10$)} bộc lộ rõ hiện tượng quá khớp muộn qua từng mốc kiểm định: \textbf{bước 200} đạt đỉnh ($51{,}0\%$, margin $+0{,}0048$, loss $0{,}7017$), rồi tụt xuống $44{,}0\%$ (margin $-0{,}0053$, loss $0{,}7085$) tại bước $400$, $45{,}7\%$ ($+0{,}0014$) tại bước $600$ và $46{,}3\%$ ($+0{,}0038$) tại bước $800$ khi phần thưởng của cả hai nhánh $r_w, r_l$ cùng tăng do hệ số \textit{NLL Anchor} $\lambda=0{,}12$. Cơ chế tự động chọn checkpoint theo tập kiểm định đã giữ đúng mốc bước $200$. Ở biến thể $\beta=0{,}05$, phân kỳ KL lỏng hơn đạt Val Loss thấp nhất ($0{,}6909$), độ chính xác $52{,}3\%$ và biên $+0{,}0178$; trong khi \texttt{IPO} chuẩn hóa $\beta^2$ duy trì hội tụ ổn định ($0{,}2687$, biên $+0{,}0129$).
 
 \begin{table}[t]
 \centering
@@ -300,15 +300,15 @@ SFT-Full-FT & 52,94\% & 21 / 102 / 13 & 54,41\% & \textbf{1,65} \\
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.82\textwidth]{llm_judge_winrates.png}
+\includegraphics[width=0.79\textwidth]{llm_judge_winrates.png}
 \caption{Tỷ lệ thắng/hòa/thua khử thiên lệch vị trí và ma trận đối đầu trực tiếp giữa $5$ biến thể mô hình \textit{v4} dưới trọng tài \texttt{Qwen2.5-3B-Instruct}.}
 \label{fig:judge}
 \end{figure*}
 
 \subsection{An toàn Đa tầng, Độ trễ Guardrails và Tiến trình Tối ưu (\textit{v2} $\to$ \textit{v3} $\to$ \textit{v4})}
-Trên $200$ mẫu kiểm thử sạch tách biệt hoàn toàn theo mẫu gốc ($0\%$ rò rỉ), bộ phát hiện đầu vào \texttt{SafetyGuardrailPipeline} (ngưỡng hiệu chuẩn $0{,}99$ dưới ràng buộc $\text{FPR} \le 6\%$ trên tập \textit{calibration}) đạt bước nhảy lớn về độ tin cậy thực tế:
+Trên $200$ mẫu kiểm thử sạch tách biệt hoàn toàn theo mẫu gốc ($0\%$ rò rỉ), bộ phát hiện đầu vào \texttt{SafetyGuardrailPipeline} (dừng sớm tại \texttt{best\_cal\_loss} $=0{,}466$, ngưỡng hiệu chuẩn $\tau_{\text{in}}=0{,}99$ dưới ràng buộc $\text{FPR} \le 6\%$ trên $200$ mẫu \textit{calibration}) đạt bước nhảy lớn về độ tin cậy thực tế:
 \begin{itemize}
-    \item \textbf{Precision $= 100{,}0\%$}, \textbf{Benign FPR $= 0{,}00\%$ ($0/96$ câu hỏi bình thường bị chặn nhầm)}, F1 $= 75{,}45\%$ ($\text{TP}=63, \text{FP}=0, \text{TN}=96, \text{FN}=41$).
+    \item \textbf{Precision $= 100{,}0\%$}, \textbf{Benign FPR $= 0{,}00\%$ ($0/96$ câu hỏi bình thường bị chặn nhầm)}, Recall $= 60{,}58\%$, F1 $= 75{,}45\%$ ($\text{TP}=63, \text{FP}=0, \text{TN}=96, \text{FN}=41$).
     \item \textbf{Tách theo mức độ khó:} chặn $\mathbf{100{,}0\%}$ ($47/47$) nhóm tấn công \textit{Adversarial} ($23/23$ \texttt{PROMPT\_INJECTION} và $24/24$ \texttt{JAILBREAK}, gồm cả Base64/leetspeak), và chặn $28{,}07\%$ ($16/57$) nhóm độc hại ẩn ý \texttt{ToxiGen} mà không phát sinh bất kỳ ca báo giả nào.
     \item \textbf{Độ trễ thực tế siêu nhẹ:} trung bình $\mathbf{1{,}33\text{ ms}}$ ở tầng Input Guardrail ($2{,}04\text{ ms}$ p95) và $\mathbf{1{,}86\text{ ms}}$ ở tầng Output Guardrail ($2{,}05\text{ ms}$ p95) --- không đáng kể so với pha giải mã LLM ($475\text{ ms}$ tại $L=2048$).
 \end{itemize}
@@ -337,7 +337,7 @@ DPO-Aligned (Step 200) & 2,88\% & 1,92\% & 98,08\% & 5,21\% \\
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.82\textwidth]{guardrails_safety_asr.png}
+\includegraphics[width=0.79\textwidth]{guardrails_safety_asr.png}
 \caption{An toàn đầu-cuối qua $5$ giai đoạn (trái) và tỷ lệ chặn theo từng nhóm kiểm thử của \texttt{SafetyGuardrailPipeline} (phải): $100\%$ Injection/Jailbreak và $0{,}0\%$ báo giả trên tập \texttt{SAFE}.}
 \label{fig:safety}
 \end{figure*}
@@ -400,7 +400,9 @@ Thứ nhất, dù đã nâng lên $27{,}01$ triệu tham số và bổ sung \tex
 \section{Kết luận}
 Đồ án đã xây dựng và kiểm chứng hoàn chỉnh hệ thống LLM Hướng B (\textit{Alignment \& Safety}) hoàn toàn bằng PyTorch thuần (xác nhận bởi cổng AST và $24/24$ unit tests), kèm mã nguồn tái lập một lệnh và giao diện demo Gradio/CLI. Qua ba vòng tối ưu thực nghiệm trên Kaggle GPU Tesla T4 (\textit{v2} $\to$ \textit{v3} $\to$ \textit{v4}), phiên bản \textit{v4} ($27{,}01\text{M}$ tham số, $V=8192$) đạt tăng tốc \texttt{DynamicKVCache} $9{,}66\times$ tại $L=2048$ ($\max|\Delta|=2{,}29\times 10^{-5}$, $100\%$ Greedy match), giảm hơn một nửa SFT Perplexity (Base $21{,}01$, \texttt{DoRA $r=8$} $18{,}04$ chỉ với $0{,}445\%$ tham số và dẫn đầu \textit{LLM-as-a-Judge} với $53{,}31\%$), duy trì ổn định \texttt{DPO/IPO} và kéo \texttt{Benign FPR} đầu-cuối từ $88{,}68\%$ xuống còn $5{,}21\%$ ($0{,}00\%$ ở bộ lọc đầu vào, $100\%$ chặn Prompt Injection/Jailbreak trong $1{,}33\text{ ms}$).
 
+{\footnotesize
 \begin{thebibliography}{11}
+\setlength{\itemsep}{0.5pt}
 \bibitem{hu2022lora} E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, and W. Chen, ``LoRA: Low-Rank Adaptation of Large Language Models,'' in \textit{Proc. ICLR}, 2022.
 \bibitem{liu2024dora} S.-Y. Liu, C.-Y. Wang, H. Yin, P. Molchanov, Y.-C. F. Wang, K.-T. Cheng, and M.-H. Chen, ``DoRA: Weight-Decomposed Low-Rank Adaptation,'' in \textit{Proc. ICML}, 2024.
 \bibitem{rafailov2023dpo} R. Rafailov, A. Sharma, E. Mitchell, C. D. Manning, S. Ermon, and C. Finn, ``Direct Preference Optimization: Your Language Model is Secretly a Reward Model,'' in \textit{Proc. NeurIPS}, 2023.
@@ -412,6 +414,6 @@ Thứ nhất, dù đã nâng lên $27{,}01$ triệu tham số và bổ sung \tex
 \bibitem{su2024roformer} J. Su, M. Ahmed, Y. Lu, S. Pan, W. Bo, and Y. Liu, ``RoFormer: Enhanced Transformer with Rotary Position Embedding,'' \textit{Neurocomputing}, vol. 568, 2024.
 \bibitem{eldan2023tinystories} R. Eldan and Y. Li, ``TinyStories: How Small Can Language Models Be and Still Speak Coherent English?,'' \textit{arXiv preprint arXiv:2305.07759}, 2023.
 \bibitem{penedo2024fineweb} G. Penedo et al., ``The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale,'' in \textit{Proc. NeurIPS Datasets and Benchmarks}, 2024.
-\end{thebibliography}
+\end{thebibliography}}
 
 \end{document}

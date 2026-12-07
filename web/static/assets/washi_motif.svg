@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <g fill="none" stroke="#9E9480" stroke-width="0.9" stroke-opacity="0.055">
+    <!-- Subtle Japanese Seigaiha (wave) & Kumiko geometric lattice -->
+    <circle cx="60" cy="60" r="52" />
+    <circle cx="60" cy="60" r="38" />
+    <circle cx="60" cy="60" r="24" />
+    <circle cx="0" cy="0" r="52" />
+    <circle cx="0" cy="0" r="38" />
+    <circle cx="120" cy="0" r="52" />
+    <circle cx="120" cy="0" r="38" />
+    <circle cx="0" cy="120" r="52" />
+    <circle cx="0" cy="120" r="38" />
+    <circle cx="120" cy="120" r="52" />
+    <circle cx="120" cy="120" r="38" />
+    <line x1="0" y1="60" x2="120" y2="60" stroke-dasharray="2 6" />
+    <line x1="60" y1="0" x2="60" y2="120" stroke-dasharray="2 6" />
+  </g>
+</svg>

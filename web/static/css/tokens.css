@@ -1,0 +1,58 @@
+/* Japanese Editorial / Wabi-Sabi Design Tokens */
+:root {
+  /* Washi Paper Surfaces */
+  --bg-washi: #F6F3EC;
+  --bg-paper: #FAF8F3;
+  --bg-sand: #EFEAE0;
+  --bg-stone: #E6DFD1;
+
+  /* Sumi Ink Hierarchy */
+  --ink-primary: #1C1B18;
+  --ink-secondary: #57534E;
+  --ink-muted: #635E55;
+  --ink-inverse: #FAF8F3;
+
+  /* Traditional Japanese Accents */
+  --ai-iro: #233D58;
+  --ai-iro-hover: #1A2F45;
+  --ai-iro-soft: #E9EFF4;
+  --shu-iro: #B83B2A;
+  --shu-iro-soft: #F8EAE7;
+  --matcha: #3D6B52;
+  --matcha-soft: #EAF2ED;
+  --ochre: #8C621F;
+  --ochre-soft: #F6EFE0;
+
+  /* Hairline Borders */
+  --border-hairline: #DDD6C7;
+  --border-strong: #C4BBA8;
+
+  /* Single Unified Vietnamese-Ready Font Family */
+  --font-sans: 'Be Vietnam Pro', 'Segoe UI', sans-serif;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-hero: clamp(1.75rem, 3vw, 2.5rem);
+
+  /* Spacing Rhythm (Ma) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+
+  /* Architectural Geometry */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --shadow-paper: 0 1px 2px rgba(28, 27, 24, 0.04);
+  --shadow-modal: 0 18px 48px rgba(28, 27, 24, 0.24);
+  --max-width: 1220px;
+}

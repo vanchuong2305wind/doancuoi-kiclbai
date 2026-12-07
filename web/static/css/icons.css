@@ -1,0 +1,324 @@
+/* 100% Pure CSS Geometric Icons — Zero Emoji, Zero Icon Fonts */
+.ico {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  vertical-align: middle;
+  color: currentColor;
+}
+
+.ico-lg {
+  width: 22px;
+  height: 22px;
+}
+
+/* 1. Book / Report Page */
+.ico-book::before {
+  content: "";
+  position: absolute;
+  inset: 1px 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+.ico-book::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  top: 5px;
+  height: 1.5px;
+  background: currentColor;
+  box-shadow: 0 4px 0 currentColor;
+}
+
+/* 2. Tokenizer Grid */
+.ico-tokenizer::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 5px;
+  height: 5px;
+  border: 1.5px solid currentColor;
+  box-shadow: 7px 0 0 -0.2px currentColor, 0 7px 0 -0.2px currentColor;
+}
+.ico-tokenizer::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 5px;
+  height: 5px;
+  border: 1.5px solid currentColor;
+}
+
+/* 3. Transformer Layers */
+.ico-layers::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 2px;
+  height: 3px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+.ico-layers::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 3px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+  box-shadow: 0 -4.5px 0 -0.5px currentColor;
+}
+
+/* 4. KV Cache Bolt / Speed */
+.ico-kv::before {
+  content: "";
+  position: absolute;
+  inset: 1px 3px;
+  background: currentColor;
+  clip-path: polygon(58% 0%, 10% 56%, 48% 56%, 36% 100%, 90% 42%, 52% 42%);
+}
+
+/* 5. PEFT / LoRA Adapter Node */
+.ico-peft::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 4px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.ico-peft::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: 4px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+/* 6. DPO / IPO Balance Scale */
+.ico-dpo::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 4px;
+  height: 1.5px;
+  background: currentColor;
+}
+.ico-dpo::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 2px;
+  width: 2px;
+  height: 11px;
+  background: currentColor;
+  box-shadow: -4px 6px 0 1px currentColor, 4px 6px 0 1px currentColor;
+}
+
+/* 7. Shield (Guardrails) */
+.ico-shield::before {
+  content: "";
+  position: absolute;
+  inset: 1px 2px;
+  border: 1.5px solid currentColor;
+  clip-path: polygon(50% 0%, 100% 18%, 92% 68%, 50% 100%, 8% 68%, 0% 18%);
+  background: transparent;
+}
+.ico-shield::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  width: 4px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(40deg);
+}
+
+/* 8. Play / Generate Triangle */
+.ico-play::before {
+  content: "";
+  position: absolute;
+  inset: 2px 3px;
+  background: currentColor;
+  clip-path: polygon(15% 5%, 95% 50%, 15% 95%);
+}
+
+/* 9. Compare Split Columns */
+.ico-compare::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 2px;
+  width: 5px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+.ico-compare::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: 2px;
+  width: 5px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+
+/* 10. Probe / Scan Lens */
+.ico-probe::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.ico-probe::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  bottom: 2px;
+  width: 6px;
+  height: 1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+/* 11. Unload / Release Memory */
+.ico-unload::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 2px;
+  background: currentColor;
+}
+.ico-unload::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 2px;
+  height: 7px;
+  background: currentColor;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+}
+
+/* 12. Checkmark */
+.ico-check::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  width: 5px;
+  height: 9px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(40deg);
+}
+
+/* 13. Alert / Blocked Triangle */
+.ico-alert::before {
+  content: "";
+  position: absolute;
+  inset: 1px 1px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.ico-alert::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 4px;
+  width: 2px;
+  height: 5px;
+  background: currentColor;
+  box-shadow: 0 7px 0 currentColor;
+}
+
+/* 14. Chevron */
+.ico-chevron::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+/* 15. Close X */
+.ico-close::before,
+.ico-close::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 2px;
+  width: 2px;
+  height: 12px;
+  background: currentColor;
+}
+.ico-close::before { transform: rotate(45deg); }
+.ico-close::after { transform: rotate(-45deg); }
+
+/* 16. Chart Bars */
+.ico-chart::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  width: 3px;
+  height: 6px;
+  background: currentColor;
+  box-shadow: 4.5px -3px 0 currentColor, 9px -6px 0 currentColor;
+}
+.ico-chart::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 1.5px;
+  background: currentColor;
+}
+
+/* 17. Zoom Frame */
+.ico-zoom::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 1.5px solid currentColor;
+}
+.ico-zoom::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+}

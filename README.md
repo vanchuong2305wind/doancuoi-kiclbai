@@ -1,6 +1,6 @@
 # ScratchLLM — Xây dựng & Căn chỉnh An toàn LLM Thuần PyTorch Từ Đầu (Hướng B: Alignment & Safety)
 
-Dự án xây dựng hoàn chỉnh một hệ thống Mô hình Ngôn ngữ Lớn (LLM) và quy trình căn chỉnh an toàn từ đầu chỉ sử dụng `torch.nn.Module`, `torch.nn.Parameter` và các phép toán tensor nguyên thủy — tuyệt đối không sử dụng `transformers`, `peft`, `trl`, `tiktoken`, `nn.Linear`, `nn.Embedding`, `nn.RMSNorm`, `nn.CrossEntropyLoss`, `F.scaled_dot_product_attention` hay `F.logsigmoid` (kiểm định tự động qua cổng AST `tests/test_no_prebuilt_dl.py` và `24/24` unit tests).
+Lõi ScratchLLM và quy trình căn chỉnh trong `src/` được xây dựng từ đầu bằng `torch.nn.Module`, `torch.nn.Parameter` và các phép toán tensor nguyên thủy. Cổng AST `tests/test_no_prebuilt_dl.py` kiểm tra các giới hạn đối với thư viện và khối Deep Learning dựng sẵn trong phần này.
 
 ---
 
@@ -48,6 +48,12 @@ python app/gradio_demo.py
 # Terminal CLI Chat với mô hình DPO-Aligned v4 + Guardrails bật
 python scripts/cli_chat.py --variant dpo_aligned --guardrails
 ```
+
+### Demo web với bản dịch tiếng Việt
+
+Chạy `python run_web.py` rồi mở [demo cục bộ](http://127.0.0.1:8000/static/pages/demo.html).
+Nhập câu hỏi bằng tiếng Anh. ScratchLLM sinh câu trả lời, sau đó mô hình dịch OPUS-MT riêng của giao diện tạo bản tiếng Việt.
+Lần dịch đầu tiên có thể tải khoảng 290 MB trọng số vào bộ nhớ đệm của Hugging Face. Các lượt dịch chạy trên máy cục bộ. [Mô hình OPUS-MT Anh–Việt](https://huggingface.co/Helsinki-NLP/opus-mt-en-vi)
 
 ---
 

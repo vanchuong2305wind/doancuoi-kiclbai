@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>6 Biểu đồ thực nghiệm | ScratchLLM Track B</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+  />
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/icons.css" />
+  <link rel="stylesheet" href="/static/css/main.css" />
+  <script src="/static/js/site.js" defer></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main class="site-main" data-page="figures">
+    <section id="figures" class="section-block">
+      <div class="container">
+        <div id="global-error-banner" class="alert-banner" role="alert" hidden></div>
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">
+              <span class="ico ico-zoom" aria-hidden="true"></span>
+              <span>Trực quan hóa Đánh giá Thực nghiệm</span>
+            </div>
+            <h1 class="section-title">Thư viện 6 Biểu đồ Thực nghiệm (figures/)</h1>
+            <p class="section-subtitle">
+              Nhấp vào từng biểu đồ để phóng to trong hộp thoại xem chi tiết. Nhấn <code>Esc</code> hoặc nút đóng để thoát.
+            </p>
+          </div>
+        </div>
+        <div id="figures-gallery" class="figures-grid"></div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"></footer>
+
+  <div id="figure-lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+    <div class="lightbox-dialog">
+      <div class="lightbox-head">
+        <strong id="lightbox-title" style="font-size: 1rem;"></strong>
+        <button type="button" id="lightbox-close" class="btn btn-sm" aria-label="Đóng hộp thoại">
+          <span class="ico ico-close" aria-hidden="true"></span>
+          <span>Đóng</span>
+        </button>
+      </div>
+      <img id="lightbox-img" class="lightbox-img" src="" alt="" />
+      <p id="lightbox-caption" class="muted-note" style="margin: 0;"></p>
+    </div>
+  </div>
+  <script type="module" src="/static/js/report.js"></script>
+</body>
+</html>

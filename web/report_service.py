@@ -66,7 +66,7 @@ FIGURE_SPECS: Tuple[Dict[str, str], ...] = (
         "id": "kv_cache_profiling",
         "filename": "kv_cache_profiling.png",
         "title": "Hiệu năng Dynamic KV Cache",
-        "caption": "So sánh thông lượng (tokens/s), độ trễ mỗi token (ITL) và bộ nhớ khi bật/tắt KV Cache theo độ dài ngữ cảnh.",
+        "caption": "So sánh thông lượng, độ trễ đến token đầu (TTFT), độ trễ giữa các token (ITL) và bộ nhớ khi bật/tắt KV Cache theo độ dài ngữ cảnh.",
     },
     {
         "id": "sft_lora_vs_fullft",

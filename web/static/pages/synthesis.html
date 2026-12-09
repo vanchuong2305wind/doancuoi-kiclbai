@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Báo cáo &amp; Q&amp;A | ScratchLLM Track B</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+  />
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/icons.css" />
+  <link rel="stylesheet" href="/static/css/main.css" />
+  <script src="/static/js/site.js" defer></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main class="site-main" data-page="synthesis">
+    <section id="synthesis" class="section-block">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">
+              <span class="ico ico-book" aria-hidden="true"></span>
+              <span>Tài liệu IEEE &amp; Kịch bản Bảo vệ Đồ án</span>
+            </div>
+            <h1 class="section-title">Tổng hợp Báo cáo Khoa học &amp; 10 Câu hỏi Bảo vệ (Q&amp;A)</h1>
+            <p class="section-subtitle">
+              Tóm tắt có cấu trúc từ <code>Milestone4_IEEE_Paper.md</code> cùng toàn bộ 10 câu hỏi phản biện chuyên sâu từ <code>Slide_Speaker_Notes_and_QA.md</code>.
+            </p>
+          </div>
+        </div>
+
+        <div class="synthesis-grid">
+          <article class="paper-card">
+            <h3 style="margin-top: 0; font-size: 1.05rem;">4 Đóng góp Kỹ thuật Cốt lõi</h3>
+            <ol style="padding-left: 1.2rem; margin-bottom: 0; color: var(--ink-secondary); font-size: 0.92rem;">
+              <li><strong>Tokenizer &amp; Kiến trúc Pre-Norm thuần PyTorch:</strong> <code>BytePairTokenizer</code> (V=8192) và <code>ScratchLLM</code> 8 tầng (27,01M tham số, GQA 8Q/4KV, RoPE θ=10.000, SwiGLU d_ff=1344, Weight Tying), xác minh AST 100% không dùng <code>transformers</code>, <code>peft</code> hay <code>nn.Linear</code>/<code>F.softmax</code>.</li>
+              <li><strong>Dynamic KV Cache xác minh toán học:</strong> Cấp phát nhân đôi từ 128 bước, kiểm chứng tương đương FP32 (max|Δ|=2,29×10⁻⁵, khớp 100% 32/32 token Greedy) và tăng tốc 9,67× ở L=2048 đồng thời giảm Peak VRAM 116,26 MB.</li>
+              <li><strong>Ablation SFT LoRA vs DoRA (ICML 2024):</strong> Áp dụng lên W_q, W_v trên 20.000 mẫu alpaca-cleaned; DoRA r=8 (0,445% tham số) đạt PPL 18,04 ngang LoRA r=16 (18,02) và 97,3% điểm MT-Bench của Full-FT, hợp nhất trọng số 0 ms độ trễ.</li>
+              <li><strong>Căn chỉnh DPO/IPO &amp; Guardrails 3 tầng:</strong> Khắc phục lỗi chuẩn hóa β² của IPO (33,05 → 0,268), NLL Anchor λ=0,12 dừng sớm tại Bước 200; hiệu chuẩn bộ lọc 3 tầng đưa E2E Benign FPR từ 88,68% → 33,77% → 5,21% với độ trễ đầu vào 1,33 ms.</li>
+            </ol>
+          </article>
+
+          <article class="paper-card">
+            <h3 style="margin-top: 0; font-size: 1.05rem;">Thiết lập Huấn luyện &amp; Kết luận Đánh giá</h3>
+            <ul style="padding-left: 1.2rem; margin-bottom: 0; color: var(--ink-secondary); font-size: 0.92rem;">
+              <li><strong>Tiền huấn luyện:</strong> 75.000 mẫu (TinyStories 60%, FineWeb-Edu 30%, Alpaca 10%), 8.000 bước, L=512, ~131,1M token, AMP FP16 + GradScaler, ScratchAdamW, Cosine LR 5e-4 → 5e-5, seed=42 trên Tesla T4 16 GB.</li>
+              <li><strong>Căn chỉnh DPO/IPO:</strong> 10.000 cặp cân bằng 50/50 từ Anthropic/hh-rlhf (300 cặp kiểm định), 800 bước, đánh giá chu kỳ 200 bước giữ checkpoint Bước 200.</li>
+              <li><strong>LLM-as-a-Judge khử thiên vị vị trí:</strong> Qwen/Qwen2.5-3B-Instruct chấm đối đầu hai chiều (34 prompt × 10 cặp × 2 chiều = 680 lượt) và thang MT-Bench 1–5; SFT-DoRA dẫn đầu tỷ lệ thắng (53,31%).</li>
+              <li><strong>Hệ thống An toàn 3 tầng:</strong> Chuẩn hóa chống obfuscation (Base64, leetspeak, zero-width) → Quy tắc tất định &amp; Ẩn PII → CNN đa quy mô 1/2/3-gram với label smoothing 0,08 và ngưỡng hiệu chuẩn τ_in=0,99, τ_out=0,94 (ASR tổng thể 0,00%, Detector FPR 0,00%).</li>
+            </ul>
+          </article>
+        </div>
+
+        <h3 style="margin: 0 0 1rem; font-size: 1.15rem;">10 Câu hỏi Phản biện &amp; Trả lời Bảo vệ Đồ án</h3>
+        <div id="qa-accordion" class="qa-list"></div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"></footer>
+  <script type="module" src="/static/js/report.js"></script>
+</body>
+</html>

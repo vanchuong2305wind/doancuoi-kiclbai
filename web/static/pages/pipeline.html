@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kiến trúc 6 giai đoạn | ScratchLLM Track B</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+  />
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/icons.css" />
+  <link rel="stylesheet" href="/static/css/main.css" />
+  <script src="/static/js/site.js" defer></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main class="site-main" data-page="pipeline">
+    <section id="pipeline" class="section-block">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">
+              <span class="ico ico-layers" aria-hidden="true"></span>
+              <span>Thiết kế Hệ thống Từ Số 0</span>
+            </div>
+            <h1 class="section-title">Kiến trúc &amp; Quy trình 6 Giai đoạn</h1>
+            <p class="section-subtitle">
+              Từ kiến trúc nền đến căn chỉnh và kiểm tra an toàn. Chọn một giai đoạn để xem
+              cách làm, dữ liệu và kết quả, hoặc bật Trình chiếu để dùng khi thuyết trình.
+            </p>
+          </div>
+        </div>
+
+        <div id="pipeline-deck" class="pipeline-deck">
+          <div id="pipeline-track" class="pipeline-track" role="tablist" aria-label="Quy trình 6 giai đoạn"></div>
+          <div class="pipeline-controls">
+            <div class="pipeline-navigation">
+              <button type="button" id="pipeline-prev" class="btn btn-sm" disabled>← Giai đoạn trước</button>
+              <button type="button" id="pipeline-next" class="btn btn-sm btn-primary">Giai đoạn sau →</button>
+            </div>
+            <div class="pipeline-presentation">
+              <span class="pipeline-keyboard-hint">← → để chuyển · Esc để thoát</span>
+              <button type="button" id="pipeline-present" class="btn btn-sm pipeline-present" hidden>Trình chiếu</button>
+            </div>
+          </div>
+          <p id="pipeline-feedback" class="pipeline-feedback" role="status"></p>
+          <div id="pipeline-detail" class="pipeline-detail" role="tabpanel" tabindex="0" aria-live="polite"></div>
+
+          <dialog id="pipeline-figure-dialog" class="pipeline-figure-dialog" aria-labelledby="pipeline-figure-title">
+            <div class="lightbox-head">
+              <strong id="pipeline-figure-title"></strong>
+              <form method="dialog">
+                <button type="submit" class="btn btn-sm" autofocus>Đóng</button>
+              </form>
+            </div>
+            <img class="lightbox-img" alt="" />
+            <p class="pipeline-figure-caption muted-note"></p>
+          </dialog>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"></footer>
+  <script type="module" src="/static/js/pipeline.js"></script>
+</body>
+</html>

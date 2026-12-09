@@ -1,6 +1,11 @@
-torch>=2.1.0
+torch>=2.6.0
 numpy>=1.24.0
 matplotlib>=3.7.0
 datasets>=2.14.0
 gradio>=4.0.0
 tqdm>=4.65.0
+
+# Local English-to-Vietnamese translation in the web demo
+transformers>=4.57,<5
+sentencepiece>=0.2
+sacremoses>=0.1

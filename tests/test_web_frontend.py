@@ -248,10 +248,21 @@ class TestWebFrontendE2E(unittest.TestCase):
                 self.assertIsNotNone(resp)
                 self.assertEqual(resp.status, 200)
 
-                # Wait for async /api/report hydration
-                page.wait_for_selector("#figures-gallery .figure-card img")
-                page.wait_for_selector("#report-table-stage table.data-table")
-                page.wait_for_selector("#error-cases-grid .error-card")
+                def open_page(page_id: str, ready_selector: str) -> None:
+                    path = f"/static/pages/{page_id}.html"
+                    page.locator(f'#primary-nav a[href="{path}"]').click()
+                    page.wait_for_url(f"{self.base_url}{path}")
+                    page.wait_for_selector(ready_selector)
+                    page.wait_for_load_state("networkidle")
+                    self.assertEqual(page.locator("main > section").count(), 1)
+                    self.assertEqual(page.locator("main > section").get_attribute("id"), page_id)
+                    self.assertEqual(page.locator('#primary-nav a[aria-current="page"]').get_attribute("href"), path)
+
+                self.assertEqual(page.locator("main > section").count(), 1)
+                self.assertTrue(page.locator("main > #overview").is_visible())
+                self.assertEqual(page.locator("#primary-nav a").count(), 6)
+                self.assertEqual(page.locator('#primary-nav a[href="/static/pages/errors.html"]').count(), 0)
+                self.assertEqual(page.locator('#primary-nav a[aria-current="page"]').get_attribute("href"), "/")
 
                 # Font family check
                 font_family = page.evaluate(
@@ -286,41 +297,120 @@ class TestWebFrontendE2E(unittest.TestCase):
                 )
                 self.assertFalse(desktop_layout["navOverlap"], "Nav links overlap on desktop")
 
-                # All 6 figures loaded with naturalWidth > 0
-                img_status = page.evaluate(
-                    """() => Array.from(document.querySelectorAll('#figures-gallery img')).map(img => ({
-                      src: img.getAttribute('src'),
-                      complete: img.complete,
-                      naturalWidth: img.naturalWidth,
-                    }))"""
-                )
-                self.assertEqual(len(img_status), 6)
-                for img in img_status:
-                    self.assertTrue(img["complete"], f"Image not complete: {img}")
-                    self.assertGreater(img["naturalWidth"], 0, f"Broken image: {img}")
+                page.set_viewport_size({"width": 1024, "height": 768})
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2"))
+                page.set_viewport_size({"width": 1440, "height": 900})
 
-                # Verify key sections & rendered counts
-                self.assertEqual(page.locator("#pipeline-track .stage-node").count(), 6)
-                self.assertEqual(page.locator("#training-charts-grid svg.chart-svg").count(), 3)
-                self.assertEqual(page.locator("#error-cases-grid .error-card").count(), 6)
-                self.assertEqual(page.locator("#qa-accordion .qa-item").count(), 10)
-                self.assertEqual(page.locator("#demo-variant option").count(), 4)
-                self.assertEqual(page.locator("input[name='compare-variant']").count(), 4)
-                self.assertTrue(page.locator("#toggle-guardrails").is_visible())
-                self.assertTrue(page.locator("#toggle-kv-cache").is_visible())
-
-                # Verify rendered text contains zero emojis and exact report numbers
+                # Verify rendered text on the overview.
                 body_text = page.evaluate("() => document.body.innerText")
                 self.assertIsNone(EMOJI_RE.search(body_text), "Emoji found in rendered DOM text")
-                self.assertIn("27.009.536", body_text)
+                self.assertIn("27,01M", body_text)
                 self.assertIn("Văn Chương Nguyễn", body_text)
+                self.assertIn("Bài toán", body_text)
+                self.assertEqual(page.locator(".problem-flow dt").all_text_contents(), ["Đầu vào", "Cách giải quyết", "Đầu ra"])
 
-                # Test interactive Pipeline stage click
+                # Navigate the pipeline by tab, button, and presentation keyboard controls.
+                open_page("pipeline", "#pipeline-track .stage-node")
+                self.assertEqual(page.locator("#pipeline-track .stage-node").count(), 6)
+                pipeline = page.locator("#pipeline-detail")
+                self.assertIn("Biến văn bản thành token", pipeline.inner_text())
+                self.assertIn("TinyStories và FineWeb-Edu", pipeline.locator(".pipeline-datasets").inner_text())
+                self.assertIn("8.192 token", pipeline.locator(".pipeline-evidence").inner_text())
+                self.assertEqual(pipeline.locator(".pipeline-figure img").count(), 0)
+                self.assertTrue(page.locator("#pipeline-prev").is_disabled())
+                for stage, figure in (
+                    ("transformer", "pretrain_convergence"),
+                    ("kv_cache", "kv_cache_profiling"),
+                    ("sft_peft", "sft_lora_vs_fullft"),
+                    ("dpo_ipo", "dpo_alignment_dynamics"),
+                    ("guardrails", "guardrails_safety_asr"),
+                ):
+                    page.click(f'[data-stage-id="{stage}"]')
+                    image = pipeline.locator(".pipeline-figure:visible img")
+                    self.assertEqual(image.get_attribute("src"), f"/figures/{figure}.png")
+                    image.evaluate("(img) => img.decode()")
                 page.click('[data-stage-id="kv_cache"]')
-                self.assertIn("DynamicKVCache O(T)", page.locator("#pipeline-detail").inner_text())
+                self.assertIn("Tái sử dụng phép tính với KV Cache", pipeline.inner_text())
+                self.assertIn("Chuỗi token ngẫu nhiên", pipeline.locator(".pipeline-datasets").inner_text())
+                self.assertEqual(pipeline.locator(".pipeline-steps li").count(), 3)
+                page.locator("#pipeline-next").click()
+                self.assertIn("Dạy mô hình trả lời theo chỉ dẫn", pipeline.inner_text())
+                page.locator("#pipeline-prev").click()
+                self.assertIn("Giai đoạn 3 / 6", pipeline.inner_text())
+
+                page.locator("#pipeline-present").click()
+                page.wait_for_function("document.fullscreenElement?.id === 'pipeline-deck'")
+                page.keyboard.press("ArrowRight")
+                self.assertIn("Giai đoạn 4 / 6", pipeline.inner_text())
+                self.assertIn("Viết tiếp truyện Max bằng một câu", pipeline.locator(".pipeline-example").inner_text())
+                sft_cards = pipeline.locator(".pipeline-stage-metrics section")
+                self.assertEqual(sft_cards.count(), 2)
+                self.assertEqual(
+                    sft_cards.nth(0).locator("dd strong").all_text_contents(),
+                    ["PPL 21,01", "PPL 15,81", "PPL 18,28"],
+                )
+                self.assertEqual(
+                    sft_cards.nth(1).locator("dd strong").all_text_contents(),
+                    ["2.167,06 → 1.825,80 MB", "192,70 → 158,82 ms", "PPL 18,04 và 18,02"],
+                )
+                page.keyboard.press("ArrowRight")
+                dpo_cards = pipeline.locator(".pipeline-stage-metrics section")
+                self.assertEqual(dpo_cards.count(), 2)
+                self.assertEqual(
+                    dpo_cards.nth(0).locator("dd strong").all_text_contents(),
+                    ["51,00%", "52,33%", "50,00%"],
+                )
+                self.assertEqual(
+                    dpo_cards.nth(1).locator("dd strong").all_text_contents(),
+                    ["8 thắng · 1 thua · 25 hòa", "0 thắng · 3 thua · 31 hòa", "1,57 / 5"],
+                )
+                judge_option = pipeline.get_by_role("button", name="Chấm cặp trước và sau căn chỉnh", exact=True)
+                judge_option.click()
+                self.assertEqual(judge_option.get_attribute("aria-pressed"), "true")
+                judge_chart = pipeline.locator(".pipeline-figure:visible img")
+                self.assertEqual(judge_chart.get_attribute("src"), "/figures/llm_judge_winrates.png")
+                judge_chart.evaluate("(img) => img.decode()")
+                judge_chart.click()
+                figure_dialog = page.locator("#pipeline-figure-dialog")
+                self.assertTrue(figure_dialog.is_visible())
+                self.assertEqual(
+                    figure_dialog.locator("img").get_attribute("src"),
+                    f"{self.base_url}/figures/llm_judge_winrates.png",
+                )
+                page.keyboard.press("ArrowLeft")
+                self.assertIn("Giai đoạn 5 / 6", pipeline.inner_text())
+                figure_dialog.get_by_role("button", name="Đóng").click()
+                self.assertTrue(figure_dialog.is_hidden())
+                page.keyboard.press("End")
+                self.assertIn("Kiểm tra an toàn khi suy luận", pipeline.inner_text())
+                self.assertIn("ToxiGen", pipeline.locator(".pipeline-datasets").inner_text())
+                safety_cards = pipeline.locator(".pipeline-stage-metrics section")
+                self.assertEqual(safety_cards.count(), 2)
+                self.assertEqual(
+                    safety_cards.nth(0).locator("dd strong").all_text_contents(),
+                    ["2,88% → 0%", "1,92% → 61,54%", "5,21% → 5,21%"],
+                )
+                self.assertIn("F1 = 0,754", safety_cards.nth(1).locator("h4").inner_text())
+                self.assertEqual(
+                    safety_cards.nth(1).locator("dd strong").all_text_contents(),
+                    ["100%", "28,1%", "0,0%"],
+                )
+                self.assertTrue(page.locator("#pipeline-next").is_disabled())
+                page.locator("#pipeline-present").click()
+                page.wait_for_function("document.fullscreenElement === null")
+                pipeline.locator(".pipeline-chart-trigger").click()
+                self.assertTrue(figure_dialog.is_visible())
+                page.keyboard.press("Escape")
+                self.assertTrue(figure_dialog.is_hidden())
 
                 # Test interactive Report tabs & exact /api/report data parity in DOM
+                open_page("report", "#report-table-stage table.data-table")
+                self.assertEqual(page.locator("#training-charts-grid svg.chart-svg").count(), 3)
+                self.assertIn("27.009.536", page.locator("#report-table-stage").inner_text())
+                metrics = page.locator("#report-metric-list")
+                self.assertIn("Roundtrip", metrics.inner_text())
                 page.click('[data-report-tab="kv_cache"]')
+                self.assertIn("ITL (ms)", metrics.inner_text())
                 kv_text = page.locator("#report-table-stage").inner_text()
                 self.assertIn("67,35", kv_text)
                 self.assertIn("9,67", kv_text)
@@ -344,6 +434,7 @@ class TestWebFrontendE2E(unittest.TestCase):
                 self.assertGreaterEqual(diag_cells, 1)
 
                 page.click('[data-report-tab="safety"]')
+                self.assertIn("Detector FPR và E2E Benign FPR", metrics.inner_text())
                 safety_text = page.locator("#report-table-stage").inner_text()
                 self.assertIn("88,68%", safety_text)
                 self.assertIn("33,77%", safety_text)
@@ -356,6 +447,13 @@ class TestWebFrontendE2E(unittest.TestCase):
                     page.locator("#dpo-svg-slot svg").get_attribute("aria-label") or "",
                 )
 
+                open_page("figures", "#figures-gallery .figure-card img")
+                images = page.locator("#figures-gallery img").evaluate_all(
+                    "(images) => images.map(img => ({ src: img.src, loaded: img.complete && img.naturalWidth > 0 }))"
+                )
+                self.assertEqual(len(images), 6)
+                self.assertTrue(all(img["loaded"] for img in images), f"Broken images: {images}")
+
                 # Test Figure Lightbox open & Escape close
                 page.locator("#figures-gallery .figure-thumb-btn").first.click()
                 self.assertFalse(page.locator("#figure-lightbox").is_hidden())
@@ -363,11 +461,59 @@ class TestWebFrontendE2E(unittest.TestCase):
                 self.assertTrue(page.locator("#figure-lightbox").is_hidden())
 
                 # Test Q&A accordion toggle
+                open_page("synthesis", "#qa-accordion .qa-item")
+                self.assertEqual(page.locator("#qa-accordion .qa-item").count(), 10)
                 second_qa_btn = page.locator("#qa-accordion .qa-item").nth(1).locator(".qa-trigger")
                 second_qa_btn.click()
                 self.assertEqual(second_qa_btn.get_attribute("aria-expanded"), "true")
 
                 # Test Guardrail Probe UI with use_neural=false (ZERO .pt loads)
+                open_page("demo", "#demo-variant")
+                self.assertEqual(page.locator("#demo-variant option").count(), 4)
+                self.assertEqual(page.locator("input[name='compare-variant']").count(), 4)
+                self.assertTrue(page.locator("#toggle-guardrails").is_visible())
+                self.assertTrue(page.locator("#toggle-kv-cache").is_visible())
+                self.assertTrue(page.locator("#demo-panel-probe").is_hidden())
+                self.assertTrue(page.locator("#btn-run-compare").is_hidden())
+                sample_prompts = page.locator("#preset-prompts .demo-question-prompt")
+                self.assertEqual(sample_prompts.count(), 5)
+                self.assertEqual(page.locator("#demo-prompt").input_value(), sample_prompts.first.text_content())
+                # Keep this browser test free of weight loads while checking the one-click request.
+                page.route("**/api/generate", lambda route: route.fulfill(json={
+                    "variant_label": "DPO-Aligned (Beta=0.1)",
+                    "response": "Max chased a ball in the park.",
+                    "raw_response": "Internal text not shown in the demo.",
+                    "telemetry": {"tokens_generated": 8},
+                }))
+                page.route("**/api/translate", lambda route: route.fulfill(json={
+                    "translation": "Max đuổi theo một quả bóng trong công viên.",
+                }))
+                sample = page.get_by_role("button", name=re.compile("Tóm tắt một câu"))
+                self.assertIn("The little dog Max", sample.inner_text())
+                with (
+                    page.expect_request("**/api/translate") as translation_request,
+                    page.expect_request("**/api/generate") as sample_request,
+                ):
+                    sample.click()
+                sample_prompt = page.locator("#demo-prompt").input_value()
+                self.assertEqual(
+                    sample_prompt,
+                    "Summarize this sentence.\n"
+                    "Input: The little dog Max likes to run around the park and play with his red ball.",
+                )
+                self.assertEqual(sample_request.value.post_data_json["prompt"], sample_prompt)
+                page.wait_for_selector(".inference-response")
+                self.assertEqual(page.locator(".inference-response").inner_text(), "Max chased a ball in the park.")
+                self.assertEqual(translation_request.value.post_data_json, {"text": "Max chased a ball in the park."})
+                page.wait_for_function("() => document.querySelector('.inference-translation').textContent.startsWith('Max đuổi')")
+                page.click('[data-demo-tab="compare"]')
+                self.assertTrue(page.locator("#btn-run-compare").is_visible())
+                self.assertTrue(page.locator("#btn-run-generate").is_hidden())
+                page.click('[data-demo-tab="probe"]')
+                self.assertTrue(page.locator("#demo-panel-inference").is_hidden())
+                self.assertTrue(sample.is_visible())
+                sample.click()
+                self.assertEqual(page.locator('[data-demo-tab="single"]').get_attribute("aria-selected"), "true")
                 page.click('[data-demo-tab="probe"]')
                 self.assertFalse(page.locator("#probe-use-neural").is_checked())
                 page.click("#btn-run-probe")
@@ -413,8 +559,7 @@ class TestWebFrontendE2E(unittest.TestCase):
 
                 m_resp = mobile_page.goto(self.base_url, wait_until="networkidle")
                 self.assertEqual(m_resp.status, 200)
-                mobile_page.wait_for_selector("#figures-gallery .figure-card img")
-                mobile_page.wait_for_selector("#report-table-stage table.data-table")
+                mobile_page.wait_for_selector("#mobile-nav-toggle")
 
                 mobile_layout = mobile_page.evaluate(
                     """() => ({
@@ -435,6 +580,13 @@ class TestWebFrontendE2E(unittest.TestCase):
                         "() => document.getElementById('primary-nav').classList.contains('is-open')"
                     )
                 )
+                mobile_page.locator('#primary-nav a[href="/static/pages/demo.html"]').click()
+                mobile_page.wait_for_url(f"{self.base_url}/static/pages/demo.html")
+                self.assertTrue(mobile_page.locator("#demo-variant").is_visible())
+                self.assertEqual(mobile_page.locator("#mobile-nav-toggle").get_attribute("aria-expanded"), "false")
+                mobile_page.go_back()
+                mobile_page.wait_for_selector("#project-title")
+                self.assertEqual(mobile_page.locator("main > section").count(), 1)
 
                 mobile_ctx.close()
 
@@ -455,9 +607,10 @@ class TestWebFrontendE2E(unittest.TestCase):
                     else None,
                 )
 
-                n_resp = narrow_page.goto(self.base_url, wait_until="networkidle")
-                self.assertEqual(n_resp.status, 200)
-                narrow_page.wait_for_selector("#figures-gallery .figure-card img")
+                narrow_page.goto(f"{self.base_url}/#report", wait_until="commit")
+                narrow_page.wait_for_url(f"{self.base_url}/static/pages/report.html")
+                narrow_page.wait_for_selector("#report-table-stage table.data-table")
+                narrow_page.reload()
                 narrow_page.wait_for_selector("#report-table-stage table.data-table")
 
                 narrow_layout = narrow_page.evaluate(

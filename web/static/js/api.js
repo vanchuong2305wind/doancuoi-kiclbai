@@ -78,6 +78,14 @@ export function compare(body) {
   );
 }
 
+export function translate(text) {
+  return requestJson(
+    '/api/translate',
+    { method: 'POST', body: JSON.stringify({ text }) },
+    COMPARE_TIMEOUT_MS
+  );
+}
+
 export function probeGuardrail(body) {
   return requestJson(
     '/api/guardrail/probe',

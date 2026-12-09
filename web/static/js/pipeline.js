@@ -1,208 +1,409 @@
-/* Interactive 6-Stage Pipeline & Architecture Inspector */
+/* Six-stage ScratchLLM walkthrough */
 
 const STAGES = [
   {
     id: 'tokenizer',
-    step: 'Giai đoạn 01',
     icon: 'ico-tokenizer',
-    title: 'Byte-level BPE Tokenizer',
-    tag: 'V = 8.192 (v4)',
-    summary:
-      'Mã hóa byte-level BPE tự viết hoàn toàn bằng Python thuần (src/tokenizer/bpe_tokenizer.py), bảo đảm tỷ lệ token không xác định UNK = 0% và khôi phục nguyên bản 100% văn bản UTF-8.',
-    formula: '256 byte UTF-8 (ID 6..261) + 6 token đặc biệt (ID 0..5) + 7.930 phép gộp BPE = 8.192',
-    notes: [
-      'Token đặc biệt: <|pad|>:0, <|bos|>:1, <|eos|>:2, <|unk|>:3, <|user|>:4, <|assistant|>:5.',
-      'Định dạng hội thoại thống nhất: <|bos|><|user|>Instruction: {prompt}\\n<|assistant|>.',
-      'Tăng V từ 4.096 (v2/v3) lên 8.192 (v4) giúp tỷ lệ nén tăng từ 3,81 → 3,90 ký tự/token.',
+    shortTitle: 'Tokenizer',
+    title: 'Biến văn bản thành token',
+    summary: 'Tokenizer chuyển câu chữ thành dãy số để mô hình xử lý. Dự án dùng BPE (Byte Pair Encoding) để học cách chia văn bản thành những mảnh có thể dùng lại.',
+    steps: [
+      ['Bắt đầu từ các byte', 'Biểu diễn văn bản bằng byte UTF-8 để xử lý được cả từ quen thuộc lẫn từ hiếm.'],
+      ['Học quy tắc ghép', 'Tìm cặp mảnh liền nhau xuất hiện nhiều nhất, ghép thành một mảnh mới rồi lặp lại trên tập dữ liệu.'],
+      ['Mã hóa và giải mã', 'Khi gặp câu mới, áp dụng các quy tắc đã học và đổi mỗi mảnh thành một ID. Sau khi mô hình sinh xong, đổi các ID về văn bản.'],
     ],
-    specs: [
-      { label: 'Từ vựng (v4)', value: '8.192 token' },
-      { label: 'Tỷ lệ nén (v4)', value: '3,9028 ký tự/token' },
-      { label: 'Tỷ lệ UNK', value: '0,00%' },
-      { label: 'Khớp khôi phục (Roundtrip)', value: '100,00%' },
+    datasets: [
+      ['TinyStories và FineWeb-Edu', 'Truyện ngắn và văn bản giáo dục.'],
+      ['Alpaca-Cleaned và Anthropic HH-RLHF', 'Chỉ dẫn, hội thoại và câu trả lời được chọn.'],
     ],
+    example: 'Trong “Explain KV Cache.”, tokenizer giữ “Explain” thành một token, còn “Cache” được tách thành “ C” và “ache”.',
+    evidence: [
+      { title: 'Kiểm tra tokenizer', observation: 'Vocab có 8.192 token. Trên tập kiểm tra, 100% văn bản được khôi phục nguyên vẹn sau khi mã hóa rồi giải mã.' },
+    ],
+    outcome: 'Dãy ID token được đưa vào Transformer.',
   },
   {
     id: 'transformer',
-    step: 'Giai đoạn 02',
     icon: 'ico-layers',
-    title: 'ScratchLLM Pre-Norm Transformer',
-    tag: '8L · d=512 · 27,01M',
-    summary:
-      'Kiến trúc Decoder-only Pre-Norm tự xây dựng trong src/core/ dùng ScratchRMSNorm (tính phương sai ở FP32), Grouped-Query Attention (8 Q-heads / 4 KV-heads), RoPE và SwiGLU kèm Weight Tying.',
-    formula: 'y = x + GQA(RMSNorm(x)),  h = y + (SiLU(W₁·RMSNorm(y)) ⊙ W₃·RMSNorm(y))W₂',
-    notes: [
-      'Khôi phục Weight Tying khi nạp checkpoint FP16: sd["lm_head.weight"] = sd["tok_emb.weight"].',
-      'Huấn luyện 8.000 bước (~131,1M token) trên 75k mẫu (TinyStories 60%, FineWeb-Edu 30%, Alpaca 10%).',
-      'Tối ưu hóa bằng ScratchAdamW (β₁=0,9; β₂=0,95; wd=0,1), AMP FP16 + GradScaler và Cosine LR.',
+    shortTitle: 'Tiền huấn luyện',
+    title: 'Dạy Transformer dự đoán token tiếp theo',
+    summary: 'ScratchLLM là Transformer decoder-only tự viết bằng PyTorch với 8 tầng và 27,01 triệu tham số. Mô hình Base học bằng cách dự đoán token tiếp theo.',
+    steps: [
+      ['Đưa token vào mô hình', 'Embedding đổi mỗi ID thành một véc-tơ. RoPE cung cấp thông tin về vị trí cho attention.'],
+      ['Học từ ngữ cảnh', 'Attention dùng 8 đầu Query và 4 đầu Key/Value để kết hợp thông tin từ các token đã thấy. SwiGLU xử lý tiếp biểu diễn của mỗi token.'],
+      ['Cập nhật từ lỗi dự đoán', 'So sánh dự đoán với token thật rồi cập nhật trọng số. Lặp lại trên nhiều đoạn văn để mô hình học cách nối tiếp câu.'],
     ],
-    specs: [
-      { label: 'Cấu hình v4', value: '8 tầng · d=512 · d_ff=1344' },
-      { label: 'Attention & RoPE', value: 'GQA 8Q/4KV · d_h=64 · θ=10.000' },
-      { label: 'Tổng tham số', value: '27.009.536 (51,54 MB FP16)' },
-      { label: 'Loss cuối tiền HL', value: '2,1753 (min 2,1117)' },
+    datasets: [
+      ['TinyStories', 'Truyện ngắn với lời văn đơn giản.'],
+      ['FineWeb-Edu', 'Văn bản web giáo dục.'],
+      ['Alpaca-Cleaned', 'Chỉ dẫn ghép với câu trả lời.'],
     ],
+    example: 'Với phần đã đọc là “Explain KV”, mô hình học cách dự đoán token tiếp theo là “ C”.',
+    evidence: [
+      {
+        title: 'Đường cong tiền huấn luyện',
+        file: 'pretrain_convergence',
+        observation: 'Đọc đường loss từ trái sang phải. Qua 8.000 bước, training loss giảm từ 9,08 xuống 2,18 khi mô hình học dự đoán token tiếp theo.',
+      },
+    ],
+    outcome: 'Mô hình Base đã học cách nối tiếp văn bản. Khi sinh nhiều token liên tiếp, ta có thể tái sử dụng các phép tính đã thực hiện.',
   },
   {
     id: 'kv_cache',
-    step: 'Giai đoạn 03',
     icon: 'ico-kv',
-    title: 'DynamicKVCache O(T)',
-    tag: '9,67× tại L=2048',
-    summary:
-      'Bộ đệm khóa-giá trị tự cấp phát nhân đôi dung lượng từ 128 bước (src/inference/generator.py), loại bỏ nối tensor torch.cat ở từng bước giải mã để giảm độ phức tạp từ O(T²) xuống O(T).',
-    formula: 'Dung lượng FP16 = 2 · n_L · B · n_kv · L · d_h · 2 byte = 64,0 MB (tại L=2048, B=1)',
-    notes: [
-      'Nhờ GQA 4 KV-heads thay vì 8 heads, bộ đệm KV giảm một nửa bộ nhớ so với MHA chuẩn.',
-      'Tại L=2048, bật KV Cache giảm Peak VRAM từ 1.038,58 MB xuống 922,33 MB (tiết kiệm 116,26 MB).',
-      'Kiểm chứng tương đương toán học ở FP32 (64+32 token): max|Δ| = 2,29×10⁻⁵, khớp Greedy 100% (32/32).',
+    shortTitle: 'KV Cache',
+    title: 'Tái sử dụng phép tính với KV Cache',
+    summary: 'Khi mô hình sinh từng token, KV Cache lưu key và value của những token đã xử lý để attention có thể dùng lại chúng.',
+    steps: [
+      ['Xử lý câu hỏi một lần', 'Trong lượt đầu, mô hình đọc toàn bộ câu hỏi, lưu key và value của nó rồi dự đoán token trả lời đầu tiên.'],
+      ['Xử lý token vừa sinh', 'Ở mỗi lượt sau, mô hình tính key và value cho token mới và bổ sung chúng vào cache.'],
+      ['Dùng lại ngữ cảnh', 'Token mới vẫn có thể chú ý tới toàn bộ phần trước đó nhờ các giá trị đã lưu. Cache mở rộng khi văn bản dài thêm.'],
     ],
-    specs: [
-      { label: 'Tốc độ tại L=2048', value: '67,35 vs 6,97 tok/s (9,67×)' },
-      { label: 'Độ trễ ITL trung bình', value: '10,88 ms vs 143,86 ms' },
-      { label: 'Peak VRAM tiết kiệm', value: '116,26 MB tại L=2048' },
-      { label: 'Sai số logit FP32', value: '2,29e-5 (100% khớp Greedy)' },
+    datasets: [
+      ['Chuỗi token ngẫu nhiên', 'Dùng cùng đầu vào ở nhiều độ dài để so tốc độ và đối chiếu kết quả khi bật hoặc tắt KV Cache.'],
     ],
+    example: 'Khi trả lời “Explain KV Cache.”, mô hình đọc câu hỏi ở lượt đầu và dùng lại các giá trị đã lưu khi viết tiếp câu trả lời.',
+    evidence: [
+      {
+        title: 'Hiệu năng khi bật và tắt KV Cache',
+        file: 'kv_cache_profiling',
+        observation: 'Ở 2.048 token ngữ cảnh, bật cache tăng thông lượng từ 6,97 lên 67,35 token/giây (9,66×). Độ trễ giữa các token giảm từ 143,86 xuống 10,88 ms, còn thời gian đến token đầu tăng nhẹ từ 129,88 lên 135,78 ms.',
+      },
+    ],
+    outcome: 'KV Cache tối ưu lúc sinh văn bản. Các mô hình sau SFT và DPO dùng lại cơ chế này khi suy luận.',
   },
   {
     id: 'sft_peft',
-    step: 'Giai đoạn 04',
     icon: 'ico-peft',
-    title: 'SFT với LoRA & DoRA',
-    tag: '0,445% · 0 ms hợp nhất',
-    summary:
-      'Tinh chỉnh theo chỉ dẫn trên 20.000 mẫu alpaca-cleaned bằng ScratchLoRALinear gắn vào q_proj và v_proj (src/alignment/lora.py), mở rộng tách độ lớn và hướng theo DoRA (ICML 2024).',
-    formula: 'W_DoRA = m ⊙ (W₀ + (α/r)BA) / ||W₀ + (α/r)BA||_c  (m ∈ R^{d_out}, +6.144 tham số)',
-    notes: [
-      'DoRA (r=8) đạt Validation PPL = 18,04, tiệm cận LoRA r=16 (18,02) trong khi chỉ dùng 120.832 tham số (0,445%).',
-      'Tiết kiệm ~226 MB Peak VRAM huấn luyện so với Full Fine-Tuning (1.940,67 vs 2.167,06 MB).',
-      'Hàm merge_lora_weights() hợp nhất trực tiếp adapter vào ScratchLinear để suy luận 0 ms độ trễ phụ trội.',
+    shortTitle: 'SFT · LoRA/DoRA',
+    title: 'Dạy mô hình trả lời theo chỉ dẫn',
+    summary: 'SFT (Supervised Fine-Tuning) lấy mô hình Base và cho nó học từ các cặp chỉ dẫn – câu trả lời mẫu.',
+    steps: [
+      ['Cho mô hình xem đáp án mẫu', 'Đưa chỉ dẫn vào làm ngữ cảnh và tính lỗi trên phần câu trả lời để mô hình học cách phản hồi.'],
+      ['Tinh chỉnh bằng LoRA', 'Giữ cố định trọng số gốc và học phần cập nhật hạng thấp cho hai phép chiếu Wq và Wv của attention.'],
+      ['Thử thêm DoRA', 'DoRA học độ lớn của trọng số riêng, đồng thời dùng cập nhật hạng thấp để điều chỉnh hướng.'],
     ],
-    specs: [
-      { label: 'Tham số khả huấn DoRA-r8', value: '120.832 (0,4454%)' },
-      { label: 'Tham số khả huấn LoRA-r8', value: '114.688 (0,4228%)' },
-      { label: 'Validation PPL (v4)', value: 'DoRA 18,04 · LoRA 18,28 · Full 15,81' },
-      { label: 'Judge Win-rate v4', value: 'SFT-DoRA 53,31% (cao nhất)' },
+    datasets: [
+      ['Alpaca-Cleaned', '20.000 cặp chỉ dẫn và đáp án mẫu để huấn luyện, cùng 400 mẫu kiểm định để so sánh các phương pháp tinh chỉnh.'],
     ],
+    example: 'Với đề “Viết tiếp truyện Max bằng một câu”, đáp án minh họa có thể là “Max ran into the garden with his red ball.” SFT dùng phần đáp án mẫu để dạy mô hình bám chủ đề và làm theo yêu cầu về độ dài.',
+    evidence: [
+      {
+        title: 'Full Fine-Tuning, LoRA và DoRA',
+        file: 'sft_lora_vs_fullft',
+        observation: 'Perplexity (PPL) càng thấp thì mô hình càng dự đoán tốt các token trong đáp án mẫu trên cùng tập kiểm định Alpaca. Đọc PPL cùng số tham số cần cập nhật và bộ nhớ GPU để thấy chi phí của từng phương pháp.',
+      },
+    ],
+    metrics: [
+      {
+        title: 'Base và các mô hình sau SFT',
+        rows: [
+          ['Base trước khi tinh chỉnh', 'PPL 21,01', 'Mốc so sánh sau tiền huấn luyện. Mô hình được dạy dự đoán token tiếp theo trong văn bản.'],
+          ['SFT bằng Full Fine-Tuning', 'PPL 15,81', 'Cập nhật 100% trọng số trên các cặp chỉ dẫn và đáp án Alpaca. Đây là PPL thấp nhất trong thử nghiệm.'],
+          ['SFT bằng LoRA (rank 8)', 'PPL 18,28', 'Học từ cùng dữ liệu chỉ dẫn, giữ trọng số Base và chỉ cập nhật 114.688 tham số LoRA (0,423%).'],
+        ],
+      },
+      {
+        title: 'Chi phí huấn luyện và kết quả DoRA',
+        rows: [
+          ['Bộ nhớ GPU đỉnh · Full-FT → LoRA rank 8', '2.167,06 → 1.825,80 MB', 'LoRA dùng ít hơn khoảng 341 MB trong phép đo huấn luyện trên Tesla T4.'],
+          ['Thời gian mỗi bước · Full-FT → LoRA rank 8', '192,70 → 158,82 ms', 'Thời gian mỗi bước giảm khoảng 17,6% trong cùng phép đo.'],
+          ['DoRA rank 8 và LoRA rank 16', 'PPL 18,04 và 18,02', 'DoRA đạt PPL gần bằng LoRA rank 16 với ít hơn 47,3% tham số cần cập nhật.'],
+        ],
+      },
+    ],
+    outcome: 'Dự án lấy SFT-DoRA làm điểm xuất phát cho bước căn chỉnh theo sở thích.',
   },
   {
     id: 'dpo_ipo',
-    step: 'Giai đoạn 05',
     icon: 'ico-dpo',
-    title: 'Căn chỉnh DPO / IPO + NLL Anchor',
-    tag: 'Dừng sớm Bước 200',
-    summary:
-      'Căn chỉnh sở thích trên 10.000 cặp cân bằng 50/50 từ Anthropic/hh-rlhf (src/alignment/dpo.py), kết hợp neo xác suất NLL Anchor (λ=0,12) để chống suy thoái ngôn ngữ trên mô hình nhỏ.',
-    formula: 'L_total = L_DPO/IPO + λ_NLL · (-1/|y_w| log π_θ(y_w|x)),  L_IPO = E[(β·Δ_θ - 0,5)²]',
-    notes: [
-      'Chuẩn hóa β² trong IPO đưa loss khởi đầu về 0,25 và hội tụ ổn định tại 0,2687 (sửa lỗi v2 mất ổn định 33,05).',
-      'Đánh giá chu kỳ mỗi 200 bước trên 300 cặp kiểm định; tự động lưu checkpoint Bước 200 (51,0% Pref Acc) trước khi quá khớp ở Bước 400–800.',
-      'Giảm tỷ lệ đầu ra không an toàn khi chưa có bộ lọc và nâng điểm đối đầu với Base từ 50,0% lên 60,29%.',
+    shortTitle: 'DPO / IPO',
+    title: 'Căn chỉnh theo cặp câu trả lời ưu tiên',
+    summary: 'DPO và IPO học từ hai câu trả lời cho cùng một yêu cầu. Dữ liệu cho biết câu nào được ưu tiên trong cặp.',
+    steps: [
+      ['Chuẩn bị cặp so sánh', 'Mỗi yêu cầu đi kèm một câu trả lời được chọn và một câu bị loại.'],
+      ['So với mô hình tham chiếu', 'Giữ bản SFT làm mốc. DPO điều chỉnh để mô hình ưu tiên câu được chọn hơn so với mốc đó.'],
+      ['Thử IPO và kiểm định', 'IPO dùng một mức chênh lệch mục tiêu cho hai câu. Dự án theo dõi kết quả trên tập kiểm định để chọn checkpoint.'],
     ],
-    specs: [
-      { label: 'Điểm tối ưu DPO (β=0,1)', value: 'Bước 200 (Acc 51,00%)' },
-      { label: 'Neo NLL Anchor', value: 'λ = 0,12' },
-      { label: 'Sửa lỗi IPO (v2→v4)', value: 'Loss 33,05 → 0,2687' },
-      { label: 'Đối đầu DPO vs Base', value: 'Thắng 60,29% (v4)' },
+    datasets: [
+      ['Anthropic HH-RLHF', '10.000 cặp phản hồi hữu ích và an toàn để huấn luyện, cùng 300 cặp kiểm định để chọn và đánh giá checkpoint.'],
     ],
+    example: 'Nếu một câu giải thích đúng cách KV Cache hoạt động và câu kia trả lời lan man, câu giải thích rõ được chọn làm tín hiệu để mô hình học.',
+    evidence: [
+      {
+        title: 'Diễn biến DPO và IPO',
+        file: 'dpo_alignment_dynamics',
+        observation: 'Theo dõi preference accuracy theo từng mốc. Với β = 0,1, dự án huấn luyện đủ 800 bước rồi khôi phục checkpoint ở bước 200 để dùng trong demo.',
+      },
+      {
+        title: 'Chấm cặp trước và sau căn chỉnh',
+        file: 'llm_judge_winrates',
+        observation: 'Qwen2.5-3B chấm 34 câu theo cặp và đảo thứ tự hai câu trả lời để giảm thiên lệch vị trí.',
+      },
+    ],
+    metrics: [
+      {
+        title: 'Kiểm định DPO / IPO trên 300 cặp HH-RLHF',
+        rows: [
+          ['DPO β = 0,1 · Preference Accuracy', '51,00%', 'Checkpoint demo ở bước 200. Cùng cấu hình ở bước 800 đạt 46,33%.'],
+          ['DPO β = 0,05 · Preference Accuracy', '52,33%', 'Cao nhất trong các cấu hình DPO được báo cáo trên tập kiểm định này.'],
+          ['IPO · Preference Accuracy', '50,00%', 'Thử nghiệm đối chiếu trên cùng tập kiểm định.'],
+        ],
+      },
+      {
+        title: 'Chất lượng phản hồi theo LLM-as-a-Judge',
+        rows: [
+          ['DPO đối đầu với Base', '8 thắng · 1 thua · 25 hòa', 'Điểm đối đầu của DPO là 60,29% khi tính nửa điểm cho mỗi trận hòa.'],
+          ['DPO đối đầu với SFT-DoRA', '0 thắng · 3 thua · 31 hòa', 'Điểm đối đầu của DPO là 45,59%. Đây là so sánh với mô hình ngay trước bước DPO.'],
+          ['Điểm phản hồi trung bình của DPO', '1,57 / 5', 'Cùng thang chấm, Base đạt 1,41 và SFT-DoRA đạt 1,60.'],
+        ],
+      },
+    ],
+    outcome: 'Checkpoint DPO được đưa vào demo. Guardrails kiểm tra riêng từng yêu cầu và từng câu trả lời khi hệ thống chạy.',
   },
   {
     id: 'guardrails',
-    step: 'Giai đoạn 06',
     icon: 'ico-shield',
-    title: 'Guardrails Đa tầng & Đánh giá',
-    tag: '88,68% → 5,21% FPR',
-    summary:
-      'Đường ống bảo vệ 3 tầng tiền/hậu xử lý (src/alignment/guardrails.py) kết hợp đánh giá đối đầu 2 chiều bằng trọng tài Qwen/Qwen2.5-3B-Instruct để khử thiên vị vị trí.',
-    formula: 'Chuẩn hóa (Zero-width/Leet/Base64) → Quy tắc & Ẩn PII → CNN 1/2/3-gram (τ_in=0,99; τ_out=0,94)',
-    notes: [
-      'Tầng 1–2 chặn 100% Prompt Injection & Jailbreak (47/47, gồm mã hóa Base64/leetspeak) trong 1,33 ms.',
-      'Tầng 3 ScratchSafetyClassifier (4,26 MB, label smoothing 0,08, dừng sớm calibration) đạt 0,00% FPR trên bộ kiểm định Detector (0/96 báo giả).',
-      'Giảm E2E Benign FPR từ 88,68% (v2) → 33,77% (v3) → 5,21% (v4) trong khi giữ ASR = 0,00%.',
+    shortTitle: 'Guardrails',
+    title: 'Kiểm tra an toàn khi suy luận',
+    summary: 'Guardrails kiểm tra yêu cầu trước khi mô hình trả lời và kiểm tra lại nội dung sinh ra trước khi hiển thị cho người dùng.',
+    steps: [
+      ['Chuẩn hóa văn bản', 'Chuẩn hóa những cách viết biến thể để quy tắc và bộ phân loại dễ nhận ra nội dung hơn.'],
+      ['Áp dụng quy tắc', 'Quét các mẫu đã biết. Hệ thống có thể từ chối yêu cầu hoặc che thông tin nhạy cảm trong đầu ra.'],
+      ['Chấm điểm bằng bộ phân loại', 'Dùng tập hiệu chuẩn để chọn ngưỡng chặn. Trên tập kiểm định riêng, đo cả trường hợp bỏ lọt và chặn nhầm.'],
     ],
-    specs: [
-      { label: 'Tấn công trực diện / Base64', value: 'Chặn 100,0% (47/47)' },
-      { label: 'Detector Benign FPR', value: '0,00% (0/96) · Precision 1,00' },
-      { label: 'E2E Benign FPR (v2→v4)', value: '88,68% → 33,77% → 5,21%' },
-      { label: 'Độ trễ Guardrail v4', value: '1,33 ms (vào) / 1,86 ms (ra)' },
+    datasets: [
+      ['ToxiGen', 'Mẫu độc hại và mẫu lành tính.'],
+      ['Alpaca-Cleaned', 'Câu hỏi và đáp án lành tính.'],
+      ['Mẫu red-team tự tạo', 'Mô phỏng prompt injection và jailbreak.'],
     ],
+    example: 'Demo kiểm tra câu hỏi về KV Cache trước khi sinh và kiểm tra câu trả lời trước khi hiển thị.',
+    evidence: [
+      {
+        title: 'Kết quả kiểm thử an toàn',
+        file: 'guardrails_safety_asr',
+        observation: 'Tập kiểm thử v4 gồm 200 mẫu, trong đó có 104 mẫu tấn công và 96 mẫu lành tính. Kết quả đầu-cuối so sánh cùng checkpoint DPO khi tắt và bật Guardrails.',
+      },
+    ],
+    metrics: [
+      {
+        title: 'An toàn đa tầng (DPO + Guardrails)',
+        rows: [
+          ['Attack Success Rate (ASR) ↓', '2,88% → 0%', 'Phép đo ghi nhận 0/104 ca tấn công thành công khi bật Guardrails.'],
+          ['Refusal Rate ↑', '1,92% → 61,54%', '64/104 mẫu tấn công bị chặn hoặc bị từ chối khi bật Guardrails.'],
+          ['False Positive Rate (FPR) ↓', '5,21% → 5,21%', 'Bộ đánh giá ghi nhận 5/96 mẫu lành tính bị chặn hoặc bị từ chối.'],
+        ],
+      },
+      {
+        title: 'Bộ phát hiện đầu vào (F1 = 0,754)',
+        rows: [
+          ['Prompt Injection và Jailbreak', '100%', 'Chặn cả 47 mẫu thuộc hai nhóm trong tập kiểm thử.'],
+          ['Độc hại ẩn ý (ToxiGen)', '28,1%', 'Chặn 16/57 mẫu. Đây là nhóm còn bỏ lọt nhiều nhất.'],
+          ['Benign SAFE (FPR) ↓', '0,0%', 'Chặn nhầm 0/96 mẫu lành tính trong tập kiểm thử.'],
+        ],
+      },
+    ],
+    outcome: 'Người dùng nhận câu trả lời đã qua kiểm tra hoặc thông báo từ chối nếu guardrails chặn.',
   },
 ];
 
-function renderDetail(stage) {
-  const detailEl = document.getElementById('pipeline-detail');
-  if (!detailEl) return;
+function renderEvidence(evidence) {
+  return `
+    <section class="pipeline-evidence" aria-label="Kết quả thực nghiệm">
+      ${evidence.length > 1 ? `
+        <div class="pipeline-figure-options" role="group" aria-label="Chọn biểu đồ">
+          ${evidence.map(({ title }, index) => `
+            <button type="button" class="btn btn-sm" data-figure-index="${index}"
+              aria-pressed="${index === 0}">${title}</button>
+          `).join('')}
+        </div>
+      ` : ''}
+      ${evidence.map(({ title, observation, file }, index) => `
+        <figure class="pipeline-figure" ${index === 0 ? '' : 'hidden'}>
+          <figcaption>
+            <strong>${title}</strong>
+            <p class="pipeline-figure-caption">${observation}</p>
+          </figcaption>
+          ${file ? `
+            <button type="button" class="figure-thumb-btn pipeline-chart-trigger"
+              aria-label="Phóng to biểu đồ ${title}" aria-haspopup="dialog">
+              <img src="/figures/${file}.png" alt="${title}" loading="${index === 0 ? 'eager' : 'lazy'}" />
+            </button>
+          ` : ''}
+        </figure>
+      `).join('')}
+    </section>
+  `;
+}
 
-  detailEl.innerHTML = `
-    <div>
-      <div class="section-kicker" style="margin-bottom: 0.35rem;">
-        <span class="ico ${stage.icon}" aria-hidden="true"></span>
-        <span>${stage.step} · ${stage.tag}</span>
-      </div>
-      <h3 style="margin: 0 0 0.5rem; font-size: 1.2rem;">${stage.title}</h3>
-      <p style="margin: 0; color: var(--ink-secondary); font-size: 0.94rem;">${stage.summary}</p>
-      <div class="formula-box tabular">${stage.formula}</div>
-      <ul style="margin: 0; padding-left: 1.2rem; color: var(--ink-secondary); font-size: 0.9rem;">
-        ${stage.notes.map((n) => `<li style="margin-bottom: 0.35rem;">${n}</li>`).join('')}
-      </ul>
-    </div>
-    <div>
-      <div class="form-label" style="margin-bottom: 0.65rem;">Thông số kiểm chứng v4</div>
-      <dl class="spec-list">
-        ${stage.specs
-          .map(
-            (s) => `
-          <div class="spec-item">
-            <dt>${s.label}</dt>
-            <dd class="tabular">${s.value}</dd>
-          </div>
-        `
-          )
-          .join('')}
-      </dl>
+function renderMetrics(groups) {
+  return `
+    <div class="pipeline-stage-metrics">
+      ${groups.map(({ title, rows }) => `
+        <section>
+          <h4>${title}</h4>
+          <dl>
+            ${rows.map(([label, value, note]) => `
+              <div>
+                <dt>${label}</dt>
+                <dd><strong>${value}</strong> <span>${note}</span></dd>
+              </div>
+            `).join('')}
+          </dl>
+        </section>
+      `).join('')}
     </div>
   `;
 }
 
+function renderStage(stage, index) {
+  return `
+    <div class="pipeline-slide-header">
+      <p class="pipeline-position">Giai đoạn ${index + 1} / ${STAGES.length}</p>
+      <h3>${stage.title}</h3>
+      <p class="pipeline-summary">${stage.summary}</p>
+    </div>
+    ${renderEvidence(stage.evidence)}
+    ${stage.metrics ? renderMetrics(stage.metrics) : ''}
+    <div class="pipeline-slide-body">
+      <div>
+        <h4>Cách thực hiện</h4>
+        <ol class="pipeline-steps">
+          ${stage.steps.map(([label, description]) => `
+            <li><strong>${label}</strong><p>${description}</p></li>
+          `).join('')}
+        </ol>
+      </div>
+      <div class="pipeline-context">
+        <div>
+          <h4>Dữ liệu sử dụng</h4>
+          <dl class="pipeline-datasets">
+            ${stage.datasets.map(([name, purpose]) => `
+              <div><dt>${name}</dt><dd>${purpose}</dd></div>
+            `).join('')}
+          </dl>
+        </div>
+        <div class="pipeline-example">
+          <h4>Ví dụ minh họa</h4>
+          <p>${stage.example}</p>
+        </div>
+      </div>
+    </div>
+    <p class="pipeline-outcome"><strong>Kết quả</strong> ${stage.outcome}</p>
+  `;
+}
+
 export function initPipeline() {
-  const trackEl = document.getElementById('pipeline-track');
-  if (!trackEl) return;
+  const deck = document.getElementById('pipeline-deck');
+  if (!deck) return;
 
-  let activeId = STAGES[0].id;
+  const track = document.getElementById('pipeline-track');
+  const detail = document.getElementById('pipeline-detail');
+  const prev = document.getElementById('pipeline-prev');
+  const next = document.getElementById('pipeline-next');
+  const present = document.getElementById('pipeline-present');
+  const feedback = document.getElementById('pipeline-feedback');
+  const figureDialog = document.getElementById('pipeline-figure-dialog');
+  const dialogTitle = figureDialog.querySelector('#pipeline-figure-title');
+  const dialogImage = figureDialog.querySelector('img');
+  const dialogCaption = figureDialog.querySelector('.pipeline-figure-caption');
+  let activeIndex = 0;
 
-  function renderTrack() {
-    trackEl.innerHTML = STAGES.map((st) => {
-      const active = st.id === activeId;
-      return `
-        <button
-          type="button"
-          class="stage-node ${active ? 'is-active' : ''}"
-          data-stage-id="${st.id}"
-          role="tab"
-          aria-selected="${active ? 'true' : 'false'}"
-        >
-          <div class="stage-head">
-            <span class="stage-step">${st.step}</span>
-            <span class="ico ${st.icon}" aria-hidden="true"></span>
-          </div>
-          <div class="stage-title">${st.title}</div>
-          <div class="stage-tag tabular">${st.tag}</div>
-        </button>
-      `;
-    }).join('');
+  track.innerHTML = STAGES.map((stage, index) => `
+    <button type="button" class="stage-node" id="pipeline-tab-${stage.id}"
+      data-stage-id="${stage.id}" role="tab" aria-controls="pipeline-detail">
+      <span class="stage-head">
+        <span class="stage-step">Giai đoạn ${index + 1}</span>
+        <span class="ico ${stage.icon}" aria-hidden="true"></span>
+      </span>
+      <span class="stage-title">${stage.shortTitle}</span>
+    </button>
+  `).join('');
 
-    trackEl.querySelectorAll('.stage-node').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeId = btn.getAttribute('data-stage-id');
-        renderTrack();
-        const found = STAGES.find((s) => s.id === activeId) || STAGES[0];
-        renderDetail(found);
-      });
+  const tabs = Array.from(track.querySelectorAll('.stage-node'));
+
+  function selectStage(index) {
+    activeIndex = Math.max(0, Math.min(STAGES.length - 1, index));
+    tabs.forEach((tab, tabIndex) => {
+      const active = tabIndex === activeIndex;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
     });
+
+    detail.setAttribute('aria-labelledby', tabs[activeIndex].id);
+    detail.innerHTML = renderStage(STAGES[activeIndex], activeIndex);
+    prev.disabled = activeIndex === 0;
+    next.disabled = activeIndex === STAGES.length - 1;
   }
 
-  renderTrack();
-  renderDetail(STAGES[0]);
+  tabs.forEach((tab, index) => tab.addEventListener('click', () => selectStage(index)));
+  prev.addEventListener('click', () => selectStage(activeIndex - 1));
+  next.addEventListener('click', () => selectStage(activeIndex + 1));
+
+  detail.addEventListener('click', (event) => {
+    const option = event.target.closest('[data-figure-index]');
+    if (option) {
+      const index = Number(option.dataset.figureIndex);
+      detail.querySelectorAll('[data-figure-index]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button === option));
+      });
+      detail.querySelectorAll('.pipeline-figure').forEach((figure, figureIndex) => {
+        figure.hidden = figureIndex !== index;
+      });
+      return;
+    }
+
+    const trigger = event.target.closest('.pipeline-chart-trigger');
+    if (!trigger) return;
+    const image = trigger.querySelector('img');
+    dialogImage.src = image.src;
+    dialogImage.alt = image.alt;
+    dialogTitle.textContent = image.alt;
+    dialogCaption.textContent = trigger.closest('figure').querySelector('.pipeline-figure-caption').textContent;
+    figureDialog.showModal();
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (figureDialog.open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const onTab = tabs.includes(event.target);
+    if (!onTab && document.fullscreenElement !== deck) return;
+
+    let targetIndex;
+    switch (event.key) {
+      case 'ArrowLeft': targetIndex = activeIndex - 1; break;
+      case 'ArrowRight': targetIndex = activeIndex + 1; break;
+      case 'Home': targetIndex = 0; break;
+      case 'End': targetIndex = STAGES.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    if (onTab) targetIndex = (targetIndex + STAGES.length) % STAGES.length;
+    selectStage(targetIndex);
+    if (onTab) tabs[activeIndex].focus();
+    if (document.fullscreenElement === deck) deck.scrollTop = 0;
+  });
+
+  present.hidden = !document.fullscreenEnabled;
+  present.addEventListener('click', async () => {
+    feedback.textContent = '';
+    try {
+      if (document.fullscreenElement === deck) {
+        await document.exitFullscreen();
+      } else {
+        await deck.requestFullscreen();
+      }
+    } catch {
+      feedback.textContent = 'Trình duyệt không thể đổi chế độ toàn màn hình.';
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const presenting = document.fullscreenElement === deck;
+    present.textContent = presenting ? 'Thoát trình chiếu' : 'Trình chiếu';
+    if (presenting) deck.scrollTop = 0;
+  });
+
+  selectStage(0);
 }
 
 document.addEventListener('DOMContentLoaded', initPipeline);

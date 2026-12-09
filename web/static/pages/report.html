@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đối chiếu v2–v4 | ScratchLLM Track B</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+  />
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/icons.css" />
+  <link rel="stylesheet" href="/static/css/main.css" />
+  <script src="/static/js/site.js" defer></script>
+</head>
+<body>
+  <header class="site-header"></header>
+  <main class="site-main" data-page="report">
+    <section id="report" class="section-block">
+      <div class="container">
+        <div id="global-error-banner" class="alert-banner" role="alert" hidden></div>
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Đối chiếu kết quả thực nghiệm v2–v4</h1>
+            <p class="section-subtitle">
+              Chọn một nhóm để xem ý nghĩa các chỉ số và so sánh kết quả. Dấu <strong>—</strong> cho biết
+              chỉ số chưa được ghi nhận ở phiên bản tương ứng.
+            </p>
+          </div>
+        </div>
+
+        <div id="report-tabs" class="tab-bar" role="tablist" aria-label="Nhóm bảng thông số">
+          <button type="button" class="tab-btn is-active" data-report-tab="arch_tok" role="tab" aria-selected="true">Kiến trúc &amp; Tokenizer</button>
+          <button type="button" class="tab-btn" data-report-tab="kv_cache" role="tab" aria-selected="false">Dynamic KV Cache</button>
+          <button type="button" class="tab-btn" data-report-tab="sft_peft" role="tab" aria-selected="false">SFT &amp; PEFT (LoRA/DoRA)</button>
+          <button type="button" class="tab-btn" data-report-tab="dpo" role="tab" aria-selected="false">DPO / IPO &amp; Quỹ đạo v4</button>
+          <button type="button" class="tab-btn" data-report-tab="judge" role="tab" aria-selected="false">LLM-as-a-Judge</button>
+          <button type="button" class="tab-btn" data-report-tab="safety" role="tab" aria-selected="false">Guardrails &amp; An toàn E2E</button>
+        </div>
+
+        <details id="report-metrics" class="report-metrics" open>
+          <summary>Cách đọc các chỉ số</summary>
+          <dl id="report-metric-list" class="metric-list" aria-live="polite"></dl>
+        </details>
+        <div id="report-table-stage" class="subpanel-grid" aria-live="polite"></div>
+
+        <div style="margin-top: 2.5rem;">
+          <h2 style="margin: 0 0 0.5rem; font-size: 1.15rem;">Diễn biến huấn luyện của bản v4</h2>
+          <p class="muted-note" style="margin-top: 0;">
+            Trục ngang là số bước cập nhật. Loss là mức sai lệch theo mục tiêu huấn luyện.
+            Learning rate là mức điều chỉnh trọng số ở mỗi bước.
+          </p>
+          <div id="training-charts-grid" class="charts-grid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"></footer>
+  <script type="module" src="/static/js/report.js"></script>
+</body>
+</html>

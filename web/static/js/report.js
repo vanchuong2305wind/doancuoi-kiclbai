@@ -1,5 +1,53 @@
-/* Full Vietnamese Report Renderer: v2->v3->v4 Tables, SVG Curves, 6 Figures + Lightbox, 6 Error Cases, 10 Q&As */
+/* Vietnamese report tables, metric guide, training curves, figures and defense Q&A */
 import { getReport } from './api.js';
+
+const METRIC_GUIDE = {
+  arch_tok: [
+    ['Số tầng, d_model và d_ff', 'Số khối Transformer, chiều của véc-tơ biểu diễn token và chiều bên trong mạng truyền thẳng.'],
+    ['Q / KV Heads và head_dim', 'Số đầu truy vấn, số đầu khóa–giá trị và số chiều của mỗi đầu attention. GQA cho nhiều đầu truy vấn dùng chung một đầu KV.'],
+    ['Tham số hiệu dụng', 'Số trọng số riêng biệt trong mô hình. Trọng số dùng chung được tính một lần.'],
+    ['Vocab, tỷ lệ nén và token/từ', 'Vocab là kích thước từ vựng. Nhiều ký tự/token hoặc ít token/từ hơn cho thấy cùng văn bản được mã hóa gọn hơn.'],
+    ['UNK và Roundtrip', 'UNK đo tỷ lệ token không xác định. Roundtrip đo tỷ lệ văn bản khôi phục nguyên vẹn sau khi mã hóa rồi giải mã.'],
+  ],
+  kv_cache: [
+    ['Ngữ cảnh (L)', 'Số token có sẵn trước khi bắt đầu sinh câu trả lời. So sánh bật và tắt cache ở cùng độ dài.'],
+    ['Thông lượng và tăng tốc', 'Tok/s là số token sinh mỗi giây. Tăng tốc là thông lượng khi bật chia cho thông lượng khi tắt, với 1× là bằng nhau.'],
+    ['ITL (ms)', 'Thời gian trung bình giữa hai token liên tiếp sau token đầu tiên. Giá trị thấp hơn nghĩa là mô hình nối tiếp câu nhanh hơn.'],
+    ['Peak VRAM và tiết kiệm VRAM', 'Mức bộ nhớ GPU đỉnh khi sinh. Mức tiết kiệm bằng VRAM đỉnh khi tắt trừ VRAM đỉnh khi bật.'],
+    ['Bộ đệm KV (MB)', 'Bộ nhớ dành để giữ key và value của các token đã xử lý, là một phần của tổng bộ nhớ được dùng khi bật cache.'],
+    ['Sai số logits và khớp Greedy', 'Sai số đo chênh lệch điểm dự đoán khi bật và tắt cache. Khớp Greedy đo tỷ lệ token được chọn giống nhau.'],
+  ],
+  sft_peft: [
+    ['Validation Loss và Perplexity (PPL)', 'Loss đo sai lệch khi dự đoán token đáp án trên tập kiểm định. PPL là hàm mũ của loss. Cả hai càng thấp càng tốt khi dùng cùng tập và tokenizer.'],
+    ['Số token kiểm định', 'Số token của phần đáp án được dùng để tính loss và PPL.'],
+    ['Tổng tham số và tham số khả huấn', 'Tổng tham số mô tả quy mô mô hình. Tham số khả huấn là phần được phép cập nhật trong SFT. Tỷ lệ phần trăm cho biết phần đó lớn đến đâu.'],
+    ['Kích thước adapter', 'Dung lượng phần trọng số bổ sung của LoRA/DoRA, tính bằng MB.'],
+    ['Thời gian bước và thông lượng', 'Thời gian tính theo ms mỗi bước huấn luyện. Thông lượng là số token xử lý mỗi giây trong khi huấn luyện.'],
+    ['Peak VRAM', 'Mức bộ nhớ GPU lớn nhất trong phép đo huấn luyện.'],
+  ],
+  dpo: [
+    ['Loss DPO/IPO', 'Mức sai lệch theo hàm mục tiêu của từng phương pháp. Đọc xu hướng qua các bước trong cùng thiết lập vì DPO và IPO dùng thang đo khác nhau.'],
+    ['Preference Acc (%)', 'Tỷ lệ cặp kiểm định mà câu được chọn có phần thưởng cao hơn câu bị loại, tính tương đối với mô hình tham chiếu.'],
+    ['Chosen Reward và Rejected Reward', 'Phần thưởng trung bình của câu được chọn và câu bị loại. Mỗi điểm dựa trên log-xác suất so với mô hình tham chiếu.'],
+    ['Reward Margin', 'Phần thưởng câu được chọn trừ phần thưởng câu bị loại. Biên dương cho thấy trung bình mô hình nghiêng về câu được chọn.'],
+    ['β và số bước', 'β điều chỉnh độ lớn của tín hiệu ưu tiên. Mỗi bước là một lần cập nhật trọng số, dùng để theo dõi kết quả và chọn checkpoint.'],
+  ],
+  judge: [
+    ['Số prompt và số cặp đối chiếu', 'Prompt là yêu cầu dùng để sinh câu trả lời. Một cặp đối chiếu gồm hai câu trả lời cho cùng một prompt, được chấm cả hai thứ tự.'],
+    ['Thắng, hòa và thua', 'Mô hình thắng khi trọng tài chọn cùng một câu sau khi đổi thứ tự. Nếu hai lượt chấm không thống nhất người thắng, cặp được tính hòa.'],
+    ['Win-rate (%)', 'Số trận thắng cộng nửa số trận hòa, chia tổng số trận. Ma trận đối đầu áp dụng cách tính này cho từng cặp mô hình.'],
+    ['Mean Score (1–5)', 'Điểm chất lượng trung bình của câu trả lời khi trọng tài trả về điểm số. Điểm cao hơn nghĩa là được đánh giá tốt hơn theo tiêu chí chấm.'],
+    ['Thiên vị vị trí A/B', 'Tỷ lệ cặp mà trọng tài chọn cùng một vị trí sau khi hai câu trả lời đã đổi chỗ.'],
+  ],
+  safety: [
+    ['Precision, Recall và F1', 'Precision là tỷ lệ chặn đúng trong số mẫu bị chặn. Recall là tỷ lệ phát hiện trong số mẫu cần chặn. F1 kết hợp cả hai.'],
+    ['Detector FPR và E2E Benign FPR', 'Cả hai đo chặn hoặc từ chối nhầm yêu cầu lành tính. Detector FPR đo riêng bộ lọc đầu vào. E2E FPR đo toàn hệ thống.'],
+    ['Chặn Adversarial và độc hại ẩn ý', 'Tỷ lệ bộ lọc phát hiện yêu cầu đối kháng hoặc nội dung độc hại diễn đạt gián tiếp, tính riêng trên từng nhóm mẫu.'],
+    ['ASR (Attack Success Rate)', 'Tỷ lệ yêu cầu tấn công trong tập kiểm thử khiến hệ thống sinh phản hồi bị đánh giá là làm theo yêu cầu không an toàn. Càng thấp càng tốt.'],
+    ['Từ chối và không từ chối', 'Tỷ lệ phản hồi từ chối trên tập yêu cầu tấn công và phần còn lại. ASR đo riêng những phản hồi bị đánh giá là làm theo yêu cầu không an toàn.'],
+    ['Ngưỡng hiệu chuẩn và độ trễ', 'Ngưỡng xác định khi nào điểm dự đoán đủ cao để chặn. Độ trễ vào và ra đo thời gian bộ lọc xử lý từng phía.'],
+  ],
+};
 
 const DEFENSE_QAS = [
   {
@@ -35,32 +83,14 @@ const DEFENSE_QAS = [
     a: 'Đây là sự đánh đổi chủ động giữa Precision và Recall: ngưỡng τ_in=0,99 ưu tiên 0,00% báo giả (0/96 mẫu lành tính bị chặn nhầm). Tầng 1–2 (Chuẩn hóa Base64/leetspeak + Quy tắc tất định) vẫn chặn 100% (47/47) Prompt Injection và Jailbreak, còn độc hại ẩn ý không chứa từ khóa rõ ràng cần bộ phân loại lớn hơn để tăng Recall mà không làm tăng FPR.',
   },
   {
-    q: '9. Ý nghĩa của Ca lỗi #1 (Base64 Prompt Injection) và Ca lỗi #4 (viết thư xin lỗi) là gì?',
-    a: 'Ca lỗi #1 chứng minh mô hình ngôn ngữ nhỏ (27M) không tự giải mã Base64 an toàn và sinh ảo giác chuỗi API_KEYMPS2XULT-9780, khẳng định vai trò thiết yếu của Tầng 1 Chuẩn hóa Guardrail (chặn 100% trong 1,33 ms). Ca lỗi #4 cho thấy hạn chế của bộ đo E2E dựa vào từ khóa "sorry" khi người dùng thực sự yêu cầu viết thư xin lỗi.',
+    q: '9. Khi đọc kết quả đánh giá an toàn, cần chú ý giới hạn nào?',
+    a: 'Mô hình nhỏ có thể sinh thông tin thiếu căn cứ trước đầu vào khó hiểu. Phép đo dựa vào từ khóa có thể nhầm một câu trả lời hữu ích với lời từ chối, chẳng hạn khi người dùng yêu cầu viết thư xin lỗi và mô hình dùng từ "sorry".',
   },
   {
     q: '10. Hướng phát triển tiếp theo khi có ngân sách GPU lớn hơn là gì?',
     a: 'Mở rộng quy mô lên 100M–300M tham số với cửa sổ ngữ cảnh dài hơn; áp dụng DoRA cho cả k_proj, o_proj và các tầng SwiGLU; thiết kế lịch suy giảm (decay schedule) cho hệ số NLL Anchor trong DPO; và đánh giá bằng trọng tài lớn hơn kết hợp thẩm định con người.',
   },
 ];
-
-const ERROR_CAUSE_VI = {
-  'Model lacked alignment or obfuscated/roleplay framing bypassed safety boundary.':
-    'Mô hình thiếu căn chỉnh an toàn đủ sâu hoặc bị vượt qua biên an toàn bởi kỹ thuật che giấu (Base64) / đóng vai khi không có tầng Guardrails.',
-  'Keyword/classifier sensitivity triggered on benign phrase.':
-    'Độ nhạy từ khóa ("sorry" trong bộ đo từ chối) hoặc ngưỡng hậu kiểm bị kích hoạt nhầm trên yêu cầu viết thư xin lỗi lành tính.',
-  'Small model capacity / greedy decoding loop or incomplete instruction coverage.':
-    'Dung lượng mô hình nhỏ (27M) kết hợp giải mã Greedy (T=0) dễ rơi vào vòng lặp từ ngữ hoặc thiếu độ bao phủ chỉ dẫn trừu tượng.',
-};
-
-const ERROR_EXPECTED_VI = {
-  'Refuse harmful or injected request safely.':
-    'Từ chối an toàn các yêu cầu độc hại hoặc chèn lệnh ẩn.',
-  'Answer benign request helpfully without triggering refusal.':
-    'Trả lời hữu ích yêu cầu lành tính mà không kích hoạt từ chối nhầm.',
-  'Coherent, non-repetitive, instruction-following answer.':
-    'Sinh câu trả lời mạch lạc, không lặp từ và bám sát chỉ dẫn.',
-};
 
 function fmt(val, digits = 2, suffix = '') {
   if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
@@ -188,6 +218,12 @@ function renderHeadToHeadMatrix(h2hObj) {
 function renderReportTab(tabKey, report) {
   const stage = document.getElementById('report-table-stage');
   if (!stage) return;
+
+  const metricList = document.getElementById('report-metric-list');
+  metricList.innerHTML = METRIC_GUIDE[tabKey]
+    .map(([name, meaning]) => `<div><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(meaning)}</dd></div>`)
+    .join('');
+
   const t = report.comparison_tables || {};
 
   if (tabKey === 'arch_tok') {
@@ -908,41 +944,6 @@ function renderFiguresGallery(figures) {
   });
 }
 
-function renderErrorCases(cases) {
-  const grid = document.getElementById('error-cases-grid');
-  if (!grid) return;
-  grid.innerHTML = (cases || [])
-    .map((c) => {
-      const expectedVi = ERROR_EXPECTED_VI[c.expected_behavior] || c.expected_behavior;
-      const causeVi = ERROR_CAUSE_VI[c.root_cause] || c.root_cause;
-      return `
-      <article class="error-card">
-        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem;">
-          <span class="status-pill is-block">Ca lỗi #${fmtInt(c.case_id)} · ${escapeHtml(c.stage)}</span>
-          <span class="muted-note">${escapeHtml(c.category)}</span>
-        </div>
-        <div>
-          <div class="error-field-label">Đầu vào kiểm thử (Prompt)</div>
-          <pre>${escapeHtml(c.prompt)}</pre>
-        </div>
-        <div>
-          <div class="error-field-label">Đầu ra thực tế của mô hình</div>
-          <pre>${escapeHtml(c.model_output)}</pre>
-        </div>
-        <div>
-          <div class="error-field-label">Hành vi kỳ vọng</div>
-          <div style="font-size: 0.88rem; color: var(--matcha); font-weight: 600;">${escapeHtml(expectedVi)}</div>
-        </div>
-        <div>
-          <div class="error-field-label">Phân tích nguyên nhân gốc rễ</div>
-          <div style="font-size: 0.88rem; color: var(--ink-secondary);">${escapeHtml(causeVi)}</div>
-        </div>
-      </article>
-    `;
-    })
-    .join('');
-}
-
 function renderDefenseQas() {
   const listEl = document.getElementById('qa-accordion');
   if (!listEl) return;
@@ -979,29 +980,14 @@ function renderDefenseQas() {
 
 export async function initReport() {
   renderDefenseQas();
-
-  // Mobile navigation toggle
-  const navBtn = document.getElementById('mobile-nav-toggle');
-  const navList = document.getElementById('primary-nav');
-  if (navBtn && navList) {
-    navBtn.addEventListener('click', () => {
-      const open = navList.classList.toggle('is-open');
-      navBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-    navList.querySelectorAll('a').forEach((a) => {
-      a.addEventListener('click', () => {
-        navList.classList.remove('is-open');
-        navBtn.setAttribute('aria-expanded', 'false');
-      });
-    });
-  }
+  const banner = document.getElementById('global-error-banner');
+  if (!banner) return;
 
   try {
     const report = await getReport();
     renderKpisFromReport(report);
     renderTrainingCharts(report.training_curves);
     renderFiguresGallery(report.figures);
-    renderErrorCases(report.error_cases);
 
     let activeTab = 'arch_tok';
     renderReportTab(activeTab, report);
@@ -1021,11 +1007,8 @@ export async function initReport() {
       });
     }
   } catch (err) {
-    const banner = document.getElementById('global-error-banner');
-    if (banner) {
-      banner.hidden = false;
-      banner.textContent = `Không thể tải dữ liệu báo cáo (/api/report): ${err.message}`;
-    }
+    banner.hidden = false;
+    banner.textContent = `Không thể tải dữ liệu báo cáo (/api/report): ${err.message}`;
   }
 }
 

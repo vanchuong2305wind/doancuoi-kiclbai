@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, Dict, List, Literal
 
@@ -12,11 +13,13 @@ from pydantic import BaseModel, Field, field_validator
 
 from web.inference_service import InferenceService
 from web.report_service import ReportService
+from web.translation_service import TranslationService
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 FIGURES_DIR = PROJECT_ROOT / "figures"
+LOGGER = logging.getLogger(__name__)
 
 VariantLiteral = Literal["base_pretrained", "sft_lora_r8", "sft_dora_r8", "dpo_aligned"]
 
@@ -81,6 +84,17 @@ class GuardrailProbeRequest(BaseModel):
         return value
 
 
+class TranslationRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=8192)
+
+    @field_validator("text")
+    @classmethod
+    def _text_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("text must not be blank or whitespace-only")
+        return value.strip()
+
+
 FALLBACK_INDEX_HTML = """<!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -104,6 +118,7 @@ FALLBACK_INDEX_HTML = """<!DOCTYPE html>
       <li><code>GET /api/report</code> — Số liệu đối chiếu v2, v3, v4 từ <code>results/</code> và danh mục <code>figures/</code></li>
       <li><code>POST /api/generate</code> — Suy luận trực tiếp trên 4 biến thể và Guardrails đa tầng</li>
       <li><code>POST /api/compare</code> — So sánh tuần tự LRU-1 giữa các checkpoint</li>
+      <li><code>POST /api/translate</code> — Dịch câu trả lời tiếng Anh sang tiếng Việt tại máy</li>
       <li><code>POST /api/guardrail/probe</code> — Kiểm thử bộ chuẩn hóa, quy tắc và bộ phân loại an toàn</li>
       <li><code>POST /api/unload</code> — Giải phóng mô hình và tokenizer khỏi bộ nhớ</li>
     </ul>
@@ -115,6 +130,7 @@ FALLBACK_INDEX_HTML = """<!DOCTYPE html>
 
 report_service = ReportService(project_root=PROJECT_ROOT)
 inference_service = InferenceService(checkpoint_dir=PROJECT_ROOT / "checkpoints")
+translation_service = TranslationService()
 
 app = FastAPI(
     title="ScratchLLM Track B — Local Inference & Defense Report API",
@@ -200,6 +216,16 @@ def api_guardrail_probe(req: GuardrailProbeRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.post("/api/translate")
+def api_translate(req: TranslationRequest) -> Dict[str, str]:
+    try:
+        return {"translation": translation_service.translate(req.text)}
+    except Exception as exc:
+        LOGGER.exception("Local English-to-Vietnamese translation failed")
+        raise HTTPException(status_code=503, detail="Bộ dịch tiếng Việt chưa sẵn sàng.") from exc
+
+
 @app.post("/api/unload")
 def api_unload() -> Dict[str, Any]:
+    translation_service.unload()
     return inference_service.unload()

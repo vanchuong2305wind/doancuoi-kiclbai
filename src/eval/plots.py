@@ -47,6 +47,7 @@ def plot_kv_cache_profiling(
     tps_on = [on_map[L]["tokens_per_sec"] for L in lengths]
     tps_off = [off_map[L]["tokens_per_sec"] for L in lengths]
     ttft_on = [on_map[L]["ttft_ms"] for L in lengths]
+    ttft_off = [off_map[L]["ttft_ms"] for L in lengths]
     itl_on = [on_map[L]["mean_itl_ms"] for L in lengths]
     itl_off = [off_map[L]["mean_itl_ms"] for L in lengths]
     vram_on = [on_map[L]["peak_vram_mb"] for L in lengths]
@@ -72,6 +73,7 @@ def plot_kv_cache_profiling(
                          ha="center", va="bottom", fontsize=7.5, xytext=(0, 2), textcoords="offset points")
 
     axes[1].plot(x, ttft_on, marker="o", lw=2.0, label="TTFT (KV Cache ON)", color="#2ca02c")
+    axes[1].plot(x, ttft_off, marker="d", lw=2.0, linestyle=":", label="TTFT (KV Cache OFF)", color="#8c4200")
     axes[1].plot(x, itl_on, marker="s", lw=2.0, label="ITL trung bình (KV Cache ON)", color="#1f77b4")
     axes[1].plot(x, itl_off, marker="^", lw=2.0, linestyle="--", label="ITL trung bình (KV Cache OFF)", color="#d62728")
     axes[1].set_xticks(x)
